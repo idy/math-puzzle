@@ -1,8 +1,9 @@
 id = "io.github.idy.math-puzzle"
 name = "Math Puzzle House"
-version = "0.3.4"
+version = "0.3.5"
 kind = "app"
-category = "learning"
+category = "app"
+subcategories = ["learning"]
 description = "Thirty-one levels in six puzzles from MathPuzzle.com: sparse rulers, polyominoes, magic squares, queens, pentomino tiling and graceful trees, from first steps to expert boards."
 color = "#FFB765"
 license = "MIT"
