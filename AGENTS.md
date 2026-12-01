@@ -1,6 +1,6 @@
 # Math Puzzle House
 
-Playful math puzzles for children, each adapted from MathPuzzle.com and credited in the game, in Rust + raylib for Gizlet handhelds and desktops. Setup, controls, and key files are in [README.md](README.md).
+Math puzzles from introductory experiments to expert tiling challenges, each adapted from MathPuzzle.com and credited in the game, in Rust + raylib for Gizlet handhelds and desktops. Setup, controls, and key files are in [README.md](README.md).
 
 ## Commands
 

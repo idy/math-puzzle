@@ -3,8 +3,25 @@
 
 use crate::app::{App, Puzzle, Screen};
 use crate::input::Input;
+use crate::tiling;
 
-pub const SCENES: [&str; 10] = ["title", "levels", "ruler", "design", "poly", "twin", "source", "win", "cover", "icon"];
+pub const SCENES: &[&str] = &[
+    "title",
+    "levels",
+    "ruler",
+    "design",
+    "master",
+    "poly",
+    "poly-stress",
+    "twin",
+    "tiles",
+    "three-color",
+    "color-source",
+    "source",
+    "win",
+    "cover",
+    "icon",
+];
 
 fn press(app: &mut App, f: impl Fn(&mut Input)) {
     let mut i = Input::default();
@@ -63,6 +80,31 @@ pub fn setup(app: &mut App, scene: &str) {
             taps(app, "l l l l l l l l l l l l a r r r r r a r r r a");
             idle(app, 0.25);
         }
+        "master" => {
+            app.start_level(Puzzle::Ruler, 6);
+            taps(app, "a l l l l a r r a");
+            idle(app, 1.1);
+        }
+        "tiles" | "three-color" | "color-source" => {
+            let level = if scene == "tiles" { 1 } else { 2 };
+            app.start_level(Puzzle::Tiling, level);
+            if let Screen::Tiling(board) = &mut app.screen {
+                board.restore(&tiling::reference_draft(level, if level == 1 { 6 } else { 8 }));
+            }
+            if scene == "color-source" {
+                press(app, |input| input.y = true);
+            } else if level == 2 {
+                tap(app, "a");
+            }
+            idle(app, 0.6);
+        }
+        "poly-stress" => {
+            app.start_level(Puzzle::Poly, 2);
+            if let Screen::Poly(board) = &mut app.screen {
+                board.setup_stress();
+            }
+            idle(app, 0.5);
+        }
         "poly" | "twin" => {
             app.start_level(Puzzle::Poly, 1);
             // Grid 5×5 from (2, 2): a T, then a square.
@@ -73,7 +115,7 @@ pub fn setup(app: &mut App, scene: &str) {
             if scene == "twin" {
                 // The T again, pointing up: a twin of the first one.
                 taps(app, "u u a r a r a u l a");
-                idle(app, 1.65);
+                idle(app, 1.4);
             } else {
                 taps(app, "l a u a u a");
                 idle(app, 0.3);

@@ -57,11 +57,11 @@ fn roundness(r: &Rectangle, radius: f32) -> f32 {
 }
 
 pub fn rounded(r: Rectangle, radius: f32, c: Color) {
-    unsafe { ffi::DrawRectangleRounded(r, roundness(&r, radius), 10, c) };
+    unsafe { ffi::DrawRectangleRounded(r, roundness(&r, radius), if radius < 9.0 { 4 } else { 8 }, c) };
 }
 
 pub fn rounded_outline(r: Rectangle, radius: f32, thick: f32, c: Color) {
-    unsafe { ffi::DrawRectangleRoundedLinesEx(r, roundness(&r, radius), 10, thick, c) };
+    unsafe { ffi::DrawRectangleRoundedLinesEx(r, roundness(&r, radius), if radius < 9.0 { 4 } else { 8 }, thick, c) };
 }
 
 /// A card with a soft drop shadow under it.
@@ -71,7 +71,7 @@ pub fn panel(r: Rectangle, radius: f32, c: Color) {
 }
 
 pub fn circle(x: f32, y: f32, r: f32, c: Color) {
-    unsafe { ffi::DrawCircleV(v(x, y), r, c) };
+    unsafe { ffi::DrawCircleSector(v(x, y), r, 0.0, 360.0, if r < 8.0 { 12 } else { 32 }, c) };
 }
 
 pub fn ring(x: f32, y: f32, r: f32, thick: f32, c: Color) {
@@ -190,17 +190,13 @@ pub fn approach(cur: f32, target: f32, speed: f32, dt: f32) -> f32 {
 /// mirrored triangles.
 pub fn with_transform(x: f32, y: f32, deg: f32, sx: f32, sy: f32, draw: impl FnOnce()) {
     unsafe {
-        ffi::rlDrawRenderBatchActive();
         ffi::rlPushMatrix();
         ffi::rlTranslatef(x, y, 0.0);
         ffi::rlRotatef(deg, 0.0, 0.0, 1.0);
         ffi::rlScalef(sx.max(0.001), sy.max(0.001), 1.0);
     }
     draw();
-    unsafe {
-        ffi::rlDrawRenderBatchActive();
-        ffi::rlPopMatrix();
-    }
+    unsafe { ffi::rlPopMatrix() };
 }
 
 /// A soft cream background with faint floating shapes drifting upwards.

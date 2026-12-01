@@ -9,21 +9,34 @@ use crate::input::Input;
 use crate::save::Progress;
 use crate::sound::{Sfx, Sounds};
 use crate::text::{Align, Fonts};
-use crate::ui::{self, Btn, Ctx};
-use crate::{poly, ruler, source};
+use crate::ui::{self, Btn, Ctx, Theme};
+use crate::voice::{Guide, Voice};
+use crate::{poly, ruler, source, tiling};
 use raylib_sys::Color;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Puzzle {
     Ruler,
     Poly,
+    Tiling,
 }
 
 impl Puzzle {
+    fn guide(self, level: usize) -> Guide {
+        match self {
+            Self::Ruler if level < 2 => Guide::Measure,
+            Self::Ruler => Guide::Ruler,
+            Self::Poly => Guide::Squares,
+            Self::Tiling if level == 2 => Guide::Colors,
+            Self::Tiling => Guide::Tiling,
+        }
+    }
+
     pub fn id(self) -> &'static str {
         match self {
             Puzzle::Ruler => ruler::ID,
             Puzzle::Poly => poly::ID,
+            Puzzle::Tiling => tiling::ID,
         }
     }
 
@@ -31,6 +44,7 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => ruler::LEVELS.len(),
             Puzzle::Poly => poly::LEVELS.len(),
+            Puzzle::Tiling => tiling::LEVELS.len(),
         }
     }
 
@@ -38,6 +52,7 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => T::RulerName,
             Puzzle::Poly => T::PolyName,
+            Puzzle::Tiling => T::TileName,
         }
     }
 
@@ -45,6 +60,7 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => ruler::LEVELS[i].name,
             Puzzle::Poly => poly::LEVELS[i].name,
+            Puzzle::Tiling => tiling::LEVELS[i].name,
         }
     }
 
@@ -52,18 +68,31 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => CORAL,
             Puzzle::Poly => SKY,
+            Puzzle::Tiling => Theme::Studio.accent(),
         }
     }
 
-    fn source(self) -> &'static source::Source {
+    fn theme(self, level: usize) -> Theme {
+        match self {
+            Puzzle::Ruler if level >= 5 => Theme::Expert,
+            Puzzle::Ruler if level >= 2 => Theme::Studio,
+            Puzzle::Poly if level >= 2 => Theme::Studio,
+            Puzzle::Tiling => tiling::LEVELS[level].theme,
+            _ => Theme::Play,
+        }
+    }
+
+    fn source(self, level: usize) -> &'static source::Source {
         match self {
             Puzzle::Ruler => &source::RULER,
             Puzzle::Poly => &source::POLY,
+            Puzzle::Tiling if tiling::LEVELS[level].theme == Theme::Expert => &source::THREE_COLOR,
+            Puzzle::Tiling => &source::TILING,
         }
     }
 }
 
-const PUZZLES: [Puzzle; 2] = [Puzzle::Ruler, Puzzle::Poly];
+const PUZZLES: [Puzzle; 3] = [Puzzle::Ruler, Puzzle::Poly, Puzzle::Tiling];
 
 /// What a level tells the app as it plays.
 #[derive(Clone, Debug, PartialEq)]
@@ -71,6 +100,7 @@ pub enum Event {
     Sfx(Sfx),
     Burst(f32, f32, Color),
     Won(String),
+    Draft(String),
 }
 
 pub enum Screen {
@@ -78,6 +108,7 @@ pub enum Screen {
     Levels(Puzzle),
     Ruler(ruler::Scene),
     Poly(poly::Scene),
+    Tiling(tiling::Scene),
 }
 
 pub enum Overlay {
@@ -92,15 +123,15 @@ pub struct App {
     pub overlay: Option<Overlay>,
     pub progress: Progress,
     pub sounds: Option<Sounds>,
+    pub voice: Option<Voice>,
     pub fx: Fx,
     pub time: f32,
     pub title_sel: usize,
-    pub level_sel: [usize; 2],
+    pub level_sel: [usize; PUZZLES.len()],
     /// The desktop can quit from the title with B; the handheld uses FN.
     pub desktop: bool,
     pub quit: bool,
-    title_bounce: f32,
-    qr: [Vec<Vec<bool>>; 2],
+    qr: [Vec<Vec<bool>>; PUZZLES.len()],
 }
 
 fn puzzle_index(p: Puzzle) -> usize {
@@ -116,14 +147,14 @@ impl App {
             overlay: None,
             progress,
             sounds,
+            voice: None,
             fx: Fx::new(),
             time: 0.0,
             title_sel: 0,
             level_sel,
             desktop,
             quit: false,
-            title_bounce: 0.0,
-            qr: [source::qr(source::RULER.url), source::qr(source::POLY.url)],
+            qr: PUZZLES.map(|puzzle| source::qr(puzzle.source(0).url)),
         }
     }
 
@@ -133,12 +164,28 @@ impl App {
         }
     }
 
+    fn stop_voice(&mut self) {
+        if let Some(voice) = &mut self.voice {
+            voice.stop();
+        }
+    }
+
     fn current_puzzle(&self) -> Option<Puzzle> {
         match &self.screen {
             Screen::Title => PUZZLES.get(self.title_sel).copied(),
             Screen::Levels(p) => Some(*p),
             Screen::Ruler(_) => Some(Puzzle::Ruler),
             Screen::Poly(_) => Some(Puzzle::Poly),
+            Screen::Tiling(_) => Some(Puzzle::Tiling),
+        }
+    }
+
+    fn current_level(&self) -> Option<(Puzzle, usize)> {
+        match &self.screen {
+            Screen::Ruler(scene) => Some((Puzzle::Ruler, scene.level)),
+            Screen::Poly(scene) => Some((Puzzle::Poly, scene.level)),
+            Screen::Tiling(scene) => Some((Puzzle::Tiling, scene.level)),
+            _ => None,
         }
     }
 
@@ -147,28 +194,48 @@ impl App {
         self.screen = match p {
             Puzzle::Ruler => Screen::Ruler(ruler::Scene::new(level)),
             Puzzle::Poly => Screen::Poly(poly::Scene::new(level)),
+            Puzzle::Tiling => {
+                let mut scene = tiling::Scene::new(level);
+                if let Some(draft) = self.progress.draft(level) {
+                    scene.restore(&draft);
+                }
+                Screen::Tiling(scene)
+            }
         };
         self.overlay = None;
+        self.stop_voice();
+        if let Some(voice) = &mut self.voice {
+            voice.play(p.guide(level), self.lang, false);
+        }
     }
 
     pub fn update(&mut self, input: &Input, dt: f32) {
         self.time += dt;
-        self.title_bounce = (self.title_bounce - dt * 3.0).max(0.0);
         self.fx.update(dt);
+        if let Some(voice) = &mut self.voice {
+            voice.tick();
+        }
         if let Some(overlay) = &mut self.overlay {
             match overlay {
                 Overlay::Source(_, age) | Overlay::Pause(_, age) | Overlay::Win(_, age) => *age += dt,
             }
             self.update_overlay(input);
-            // The level keeps animating underneath, without input.
-            self.update_scene(&Input::default(), dt);
             return;
         }
         if input.y {
             if let Some(p) = self.current_puzzle() {
+                self.stop_voice();
                 self.overlay = Some(Overlay::Source(p, 0.0));
                 self.play(Sfx::Pop);
                 return;
+            }
+        }
+        if input.select {
+            if let Some((puzzle, level)) = self.current_level() {
+                if let Some(voice) = &mut self.voice {
+                    voice.toggle(puzzle.guide(level), self.lang);
+                    return;
+                }
             }
         }
         match &mut self.screen {
@@ -177,8 +244,17 @@ impl App {
                 let p = *p;
                 self.update_levels(p, input);
             }
-            Screen::Ruler(_) | Screen::Poly(_) => {
+            Screen::Ruler(_) | Screen::Poly(_) | Screen::Tiling(_) => {
+                if input.b {
+                    if let Screen::Tiling(scene) = &mut self.screen {
+                        if scene.cancel_hold() {
+                            self.play(Sfx::Boop);
+                            return;
+                        }
+                    }
+                }
                 if input.b || input.start {
+                    self.stop_voice();
                     self.overlay = Some(Overlay::Pause(0, 0.0));
                     self.play(Sfx::Pop);
                     return;
@@ -200,16 +276,27 @@ impl App {
                 s.update(lang, input, dt, &mut events);
                 (Puzzle::Poly, s.level)
             }
+            Screen::Tiling(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Tiling, scene.level)
+            }
             _ => return,
         };
         for e in events {
             match e {
                 Event::Sfx(s) => self.play(s),
                 Event::Burst(x, y, c) => self.fx.burst(x, y, c),
+                Event::Draft(draft) => self.progress.save_draft(level, &draft),
                 Event::Won(text) => {
+                    self.stop_voice();
                     self.progress.finish(puzzle.id(), level);
+                    if puzzle == Puzzle::Tiling {
+                        self.progress.save_draft(level, "");
+                    }
                     self.overlay = Some(Overlay::Win(text, 0.0));
-                    self.fx.confetti();
+                    if puzzle.theme(level) == Theme::Play {
+                        self.fx.confetti();
+                    }
                     self.play(Sfx::Tada);
                 }
             }
@@ -229,7 +316,7 @@ impl App {
                 if input.up && *sel > 0 {
                     *sel -= 1;
                     self.play(Sfx::Tick);
-                } else if input.down && *sel < 2 {
+                } else if input.down && *sel < if self.voice.is_some() { 3 } else { 2 } {
                     *sel += 1;
                     self.play(Sfx::Tick);
                 } else if input.b || input.start {
@@ -239,15 +326,21 @@ impl App {
                     let choice = *sel;
                     self.overlay = None;
                     self.play(Sfx::Pop);
-                    let current = match &self.screen {
-                        Screen::Ruler(s) => Some((Puzzle::Ruler, s.level)),
-                        Screen::Poly(s) => Some((Puzzle::Poly, s.level)),
-                        _ => None,
-                    };
+                    let current = self.current_level();
                     if let Some((p, level)) = current {
                         match choice {
-                            1 => self.start_level(p, level),
+                            1 => {
+                                if p == Puzzle::Tiling {
+                                    self.progress.save_draft(level, "");
+                                }
+                                self.start_level(p, level);
+                            }
                             2 => self.screen = Screen::Levels(p),
+                            3 => {
+                                if let Some(voice) = &mut self.voice {
+                                    voice.play(p.guide(level), self.lang, true);
+                                }
+                            }
                             _ => {}
                         }
                     }
@@ -255,11 +348,7 @@ impl App {
             }
             Overlay::Win(_, age) => {
                 if *age > 0.9 && (input.a || input.b) {
-                    let current = match &self.screen {
-                        Screen::Ruler(s) => Some((Puzzle::Ruler, s.level)),
-                        Screen::Poly(s) => Some((Puzzle::Poly, s.level)),
-                        _ => None,
-                    };
+                    let current = self.current_level();
                     self.overlay = None;
                     self.play(Sfx::Pop);
                     if let Some((p, level)) = current {
@@ -276,23 +365,15 @@ impl App {
         if input.left && self.title_sel > 0 {
             self.title_sel -= 1;
         }
-        if input.right && self.title_sel < 2 {
+        if input.right && self.title_sel + 1 < PUZZLES.len() {
             self.title_sel += 1;
         }
         if self.title_sel != before {
             self.play(Sfx::Tick);
         }
         if input.a {
-            match PUZZLES.get(self.title_sel) {
-                Some(p) => {
-                    self.screen = Screen::Levels(*p);
-                    self.play(Sfx::Pop);
-                }
-                None => {
-                    self.title_bounce = 1.0;
-                    self.play(Sfx::Oops);
-                }
-            }
+            self.screen = Screen::Levels(PUZZLES[self.title_sel]);
+            self.play(Sfx::Pop);
         }
         if input.b && self.desktop {
             self.quit = true;
@@ -321,16 +402,25 @@ impl App {
     }
 
     pub fn draw(&self, fonts: &Fonts, swap_ab: bool) {
-        let ctx = Ctx { fonts, lang: self.lang, swap_ab, time: self.time, show_hints: self.overlay.is_none() };
+        let theme = if matches!(self.screen, Screen::Title) {
+            Theme::Play
+        } else {
+            self.current_puzzle().map_or(Theme::Play, |puzzle| puzzle.theme(self.level_sel[puzzle_index(puzzle)]))
+        };
+        let ctx = Ctx { fonts, lang: self.lang, swap_ab, time: self.time, show_hints: self.overlay.is_none(), theme };
         match &self.screen {
             Screen::Title => self.draw_title(&ctx),
             Screen::Levels(p) => self.draw_levels(&ctx, *p),
             Screen::Ruler(s) => s.draw(&ctx),
             Screen::Poly(s) => s.draw(&ctx),
+            Screen::Tiling(scene) => scene.draw(&ctx),
         }
         let ctx = Ctx { show_hints: true, ..ctx };
         match &self.overlay {
-            Some(Overlay::Source(p, age)) => source::draw(&ctx, p.source(), &self.qr[puzzle_index(*p)], *age),
+            Some(Overlay::Source(p, age)) => {
+                let index = puzzle_index(*p);
+                source::draw(&ctx, p.source(self.level_sel[index]), &self.qr[index], *age);
+            }
             Some(Overlay::Pause(sel, age)) => self.draw_pause(&ctx, *sel, *age),
             Some(Overlay::Win(text, age)) => self.draw_win(&ctx, text, *age),
             None => {}
@@ -345,42 +435,40 @@ impl App {
         ctx.fonts.draw(ctx.t(T::Tagline), W / 2.0, 109.0, 17.0, INK_SOFT, Align::Center);
         let (cw, ch, gap) = (184.0, 252.0, 14.0);
         let x0 = (W - 3.0 * cw - 2.0 * gap) / 2.0;
-        for i in 0..3 {
+        for (i, &puzzle) in PUZZLES.iter().enumerate() {
             let selected = i == self.title_sel;
             let lift = if selected { 10.0 + (ctx.time * 4.0).sin() * 2.0 } else { 0.0 };
-            let shake =
-                if i == 2 && selected { (self.title_bounce * 30.0).sin() * self.title_bounce * 8.0 } else { 0.0 };
-            let (x, y) = (x0 + i as f32 * (cw + gap) + shake, 144.0 - lift);
+            let (x, y) = (x0 + i as f32 * (cw + gap), 144.0 - lift);
             let card = rect(x, y, cw, ch);
-            panel(card, 20.0, PAPER);
+            let theme = if puzzle == Puzzle::Tiling { Theme::Expert } else { Theme::Play };
+            panel(card, 20.0, theme.surface());
             if selected {
-                rounded_outline(
-                    rect(x - 4.0, y - 4.0, cw + 8.0, ch + 8.0),
-                    24.0,
-                    4.0,
-                    PUZZLES.get(i).map(|p| p.color()).unwrap_or(INK_SOFT),
-                );
+                rounded_outline(rect(x - 4.0, y - 4.0, cw + 8.0, ch + 8.0), 24.0, 4.0, puzzle.color());
             }
             let art = rect(x + 10.0, y + 10.0, cw - 20.0, 116.0);
-            match PUZZLES.get(i) {
-                Some(Puzzle::Ruler) => card_ruler(ctx, art),
-                Some(Puzzle::Poly) => card_poly(ctx, art),
-                None => card_soon(ctx, art),
-            }
-            let (name, blurb) = match PUZZLES.get(i) {
-                Some(p) => (p.name(), if *p == Puzzle::Ruler { T::RulerBlurb } else { T::PolyBlurb }),
-                None => (T::SoonName, T::SoonBlurb),
+            let blurb = match puzzle {
+                Puzzle::Ruler => {
+                    card_ruler(ctx, art);
+                    T::RulerBlurb
+                }
+                Puzzle::Poly => {
+                    card_poly(ctx, art);
+                    T::PolyBlurb
+                }
+                Puzzle::Tiling => {
+                    tiling::art(art, 2);
+                    T::TileBlurb
+                }
             };
-            ctx.fonts.draw(ctx.t(name), x + cw / 2.0, y + 148.0, 22.0, INK, Align::Center);
-            ctx.fonts.paragraph(ctx.t(blurb), x + cw / 2.0, y + 166.0, 14.0, cw - 28.0, INK_SOFT, Align::Center);
-            if let Some(p) = PUZZLES.get(i) {
-                let done = self.progress.count(p.id());
-                let s = format!("{done}/{}", p.levels());
-                let w = ctx.fonts.width(&s, 16.0) + 34.0;
-                rounded(rect(x + cw / 2.0 - w / 2.0, y + ch - 32.0, w, 24.0), 12.0, fade(SUN, 0.3));
-                star(x + cw / 2.0 - w / 2.0 + 14.0, y + ch - 20.0, 8.0, SUN);
-                ctx.fonts.draw(&s, x + cw / 2.0 - w / 2.0 + 26.0, y + ch - 20.0, 16.0, INK, Align::Left);
-            }
+            ctx.fonts.draw(ctx.t(puzzle.name()), x + cw / 2.0, y + 148.0, 22.0, theme.ink(), Align::Center);
+            ctx.fonts.paragraph(ctx.t(blurb), x + cw / 2.0, y + 166.0, 14.0, cw - 28.0, theme.muted(), Align::Center);
+            let done = self.progress.count(puzzle.id());
+            let score = format!("{done}/{}", puzzle.levels());
+            let width = ctx.fonts.width(&score, 16.0) + 34.0;
+            let badge = rect(x + (cw - width) / 2.0, y + ch - 32.0, width, 24.0);
+            rounded(badge, 12.0, if theme == Theme::Play { fade(SUN, 0.3) } else { theme.bg() });
+            check(badge.x + 13.0, y + ch - 20.0, 9.0, 2.0, theme.accent());
+            ctx.fonts.draw(&score, badge.x + 25.0, y + ch - 20.0, 16.0, theme.ink(), Align::Left);
         }
         let mut items = vec![(Btn::A, ctx.t(T::HintOpen))];
         if self.title_sel < PUZZLES.len() {
@@ -393,6 +481,10 @@ impl App {
     }
 
     fn draw_levels(&self, ctx: &Ctx, p: Puzzle) {
+        if ctx.theme != Theme::Play {
+            self.draw_work_levels(ctx, p);
+            return;
+        }
         backdrop(ctx.time, CREAM, PEACH);
         let i = puzzle_index(p);
         let note = format!("{}/{}", self.progress.count(p.id()), p.levels());
@@ -432,6 +524,7 @@ impl App {
         let desc = match p {
             Puzzle::Ruler => ruler::describe(ctx, sel),
             Puzzle::Poly => poly::describe(ctx, sel),
+            Puzzle::Tiling => ctx.t(tiling::LEVELS[sel].rules).to_string(),
         };
         let card = rect(50.0, 236.0, W - 100.0, 176.0);
         panel(card, 20.0, PAPER);
@@ -440,6 +533,7 @@ impl App {
         match p {
             Puzzle::Ruler => level_preview_ruler(ctx, preview, sel),
             Puzzle::Poly => level_preview_poly(ctx, preview, sel),
+            Puzzle::Tiling => tiling::art(preview, sel),
         }
         let tx = preview.x + preview.width + 18.0;
         ctx.fonts.draw(ctx.t(p.level_name(sel)), tx, card.y + 33.0, 24.0, INK, Align::Left);
@@ -454,23 +548,85 @@ impl App {
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
     }
 
+    fn draw_work_levels(&self, ctx: &Ctx, puzzle: Puzzle) {
+        let theme = ctx.theme;
+        let selected = self.level_sel[puzzle_index(puzzle)];
+        ui::workbench(theme);
+        ui::header(ctx, ctx.t(puzzle.name()), theme.accent(), Some(ctx.t(theme.label())));
+        let step = 590.0 / puzzle.levels() as f32;
+        for level in 0..puzzle.levels() {
+            let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
+            ui::work_panel(area, theme, level == selected);
+            let center = area.x + area.width / 2.0;
+            ctx.fonts.draw(&(level + 1).to_string(), center, 98.0, 20.0, theme.ink(), Align::Center);
+            if self.progress.is_done(puzzle.id(), level) {
+                check(area.x + area.width - 15.0, 98.0, 10.0, 2.0, theme.accent());
+            }
+        }
+        ui::work_panel(rect(25.0, 143.0, 590.0, 275.0), theme, false);
+        let preview = rect(45.0, 166.0, 235.0, 226.0);
+        let rules = match puzzle {
+            Puzzle::Ruler => {
+                level_preview_ruler(ctx, preview, selected);
+                ruler::describe(ctx, selected)
+            }
+            Puzzle::Poly => {
+                level_preview_poly(ctx, preview, selected);
+                poly::describe(ctx, selected)
+            }
+            Puzzle::Tiling => {
+                tiling::art(preview, selected);
+                ctx.t(tiling::LEVELS[selected].rules).to_string()
+            }
+        };
+        ctx.fonts.paragraph(ctx.t(puzzle.level_name(selected)), 302.0, 172.0, 24.0, 286.0, theme.ink(), Align::Left);
+        ctx.fonts.paragraph(&rules, 302.0, 255.0, 17.0, 286.0, theme.muted(), Align::Left);
+        ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
+    }
+
     fn draw_pause(&self, ctx: &Ctx, sel: usize, age: f32) {
         unsafe { raylib_sys::DrawRectangleRec(rect(0.0, 0.0, W, H), fade(INK, 0.4 * (age / 0.2).min(1.0))) };
-        let k = ease_out_back((age / 0.25).min(1.0));
+        let k = ease_out_cubic((age / 0.25).min(1.0));
         with_transform(W / 2.0, H / 2.0, 0.0, k, k, || {
-            panel(rect(-150.0, -130.0, 300.0, 250.0), 22.0, CREAM);
-            ctx.fonts.draw(ctx.t(T::Paused), 0.0, -92.0, 30.0, INK, Align::Center);
-            for (i, t) in [T::KeepPlaying, T::StartOver, T::BackToLevels].iter().enumerate() {
-                let y = -50.0 + i as f32 * 54.0;
+            let theme = ctx.theme;
+            panel(rect(-150.0, -130.0, 300.0, 250.0), if theme == Theme::Play { 22.0 } else { 8.0 }, theme.surface());
+            ctx.fonts.draw(ctx.t(T::Paused), 0.0, -92.0, 30.0, theme.ink(), Align::Center);
+            let options = [T::KeepPlaying, T::StartOver, T::BackToLevels, T::VoiceGuide];
+            let count = if self.voice.is_some() { 4 } else { 3 };
+            for (i, t) in options[..count].iter().enumerate() {
+                let y = -62.0 + i as f32 * 43.0;
                 let on = i == sel;
-                rounded(rect(-120.0, y, 240.0, 44.0), 22.0, if on { CORAL } else { PAPER });
-                ctx.fonts.draw(ctx.t(*t), 0.0, y + 22.0, 22.0, if on { PAPER } else { INK }, Align::Center);
+                let area = rect(-120.0, y, 240.0, 38.0);
+                if theme == Theme::Play {
+                    rounded(area, 22.0, if on { CORAL } else { CREAM });
+                } else {
+                    ui::work_panel(area, theme, on);
+                }
+                ctx.fonts.draw(
+                    ctx.t(*t),
+                    0.0,
+                    y + 19.0,
+                    22.0,
+                    if on && theme == Theme::Play { PAPER } else { theme.ink() },
+                    Align::Center,
+                );
             }
         });
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintChoose)), (Btn::B, ctx.t(T::HintBack))]);
     }
 
     fn draw_win(&self, ctx: &Ctx, text: &str, age: f32) {
+        if ctx.theme != Theme::Play {
+            rounded(rect(0.0, 0.0, W, H), 0.0, fade(INK, 0.55));
+            ui::work_panel(rect(91.0, 137.0, 458.0, 195.0), ctx.theme, true);
+            check(W / 2.0, 177.0, 23.0, 4.0, ctx.theme.accent());
+            ctx.fonts.draw(ctx.t(T::ChallengeComplete), W / 2.0, 219.0, 29.0, ctx.theme.ink(), Align::Center);
+            ctx.fonts.paragraph(text, W / 2.0, 251.0, 18.0, 405.0, ctx.theme.muted(), Align::Center);
+            if age > 0.9 {
+                ui::hints(ctx, &[(Btn::A, ctx.t(T::HintNext))]);
+            }
+            return;
+        }
         unsafe { raylib_sys::DrawRectangleRec(rect(0.0, 0.0, W, H), fade(INK, 0.35 * (age / 0.3).min(1.0))) };
         let k = ease_out_back(((age - 0.15) / 0.35).clamp(0.0, 1.0));
         with_transform(W / 2.0, H / 2.0 - 10.0, 0.0, k, k, || {
@@ -526,13 +682,6 @@ fn card_poly(ctx: &Ctx, r: raylib_sys::Rectangle) {
     poly::shape(&[(0, 0), (1, 0), (0, 1), (1, 1)], r.x + 118.0, r.y + 76.0, s * 0.85, SUN, ctx.time + 3.0, true);
 }
 
-fn card_soon(ctx: &Ctx, r: raylib_sys::Rectangle) {
-    rounded(r, 14.0, fade(LINE, 0.5));
-    rounded_outline(rect(r.x + 8.0, r.y + 8.0, r.width - 16.0, r.height - 16.0), 10.0, 2.0, fade(INK_SOFT, 0.3));
-    let bob = (ctx.time * 3.0).sin() * 4.0;
-    ctx.fonts.draw("?", r.x + r.width / 2.0, r.y + r.height / 2.0 + bob, 54.0, fade(INK_SOFT, 0.6), Align::Center);
-}
-
 fn level_preview_ruler(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
     let l = &ruler::LEVELS[level];
     let (x0, x1) = (r.x + 16.0, r.x + r.width - 16.0);
@@ -578,7 +727,7 @@ fn level_preview_ruler(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
 
 fn level_preview_poly(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
     let l = &poly::LEVELS[level];
-    let shapes = poly::enumerate(l.n);
+    let shapes = poly::level_shapes(level);
     let s = match l.n {
         3 => 20.0,
         4 => 15.0,

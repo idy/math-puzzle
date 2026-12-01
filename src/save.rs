@@ -36,15 +36,30 @@ impl Progress {
         }
     }
 
+    pub fn draft(&self, level: usize) -> Option<String> {
+        let path = self.path.as_ref()?.with_file_name(format!("tiling-{level}.txt"));
+        std::fs::read_to_string(path).ok()
+    }
+
+    pub fn save_draft(&self, level: usize, draft: &str) {
+        if let Some(path) = &self.path {
+            write_atomic(&path.with_file_name(format!("tiling-{level}.txt")), draft);
+        }
+    }
+
     fn write(&self) {
         let Some(path) = &self.path else { return };
-        if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-        }
-        let tmp = path.with_extension("tmp");
-        if std::fs::write(&tmp, render(&self.done)).is_ok() {
-            let _ = std::fs::rename(&tmp, path);
-        }
+        write_atomic(path, &render(&self.done));
+    }
+}
+
+fn write_atomic(path: &std::path::Path, text: &str) {
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let tmp = path.with_extension("tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
     }
 }
 

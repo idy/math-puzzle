@@ -14,6 +14,7 @@ use crate::text::Align;
 use crate::ui::{self, Btn, Ctx};
 use raylib_sys::Color;
 use std::collections::BTreeSet;
+use std::sync::OnceLock;
 
 pub const ID: &str = "poly";
 
@@ -107,6 +108,11 @@ pub fn enumerate(n: usize) -> Vec<Cells> {
     level.into_iter().collect()
 }
 
+pub fn level_shapes(level: usize) -> &'static [Cells] {
+    static SHAPES: [OnceLock<Vec<Cells>>; LEVELS.len()] = [const { OnceLock::new() }; LEVELS.len()];
+    SHAPES[level].get_or_init(|| enumerate(LEVELS[level].n))
+}
+
 /// One square friend at (x, y), its top-left corner, `s` wide.
 pub fn friend(x: f32, y: f32, s: f32, color: Color, time: f32, faces: bool) {
     let r = s * 0.24;
@@ -124,11 +130,10 @@ pub fn friend(x: f32, y: f32, s: f32, color: Color, time: f32, faces: bool) {
 /// A whole shape: its friends and the little hands between neighbours.
 /// `origin` is the top-left of cell (0, 0).
 pub fn shape(cells: &[(i32, i32)], ox: f32, oy: f32, s: f32, color: Color, time: f32, faces: bool) {
-    let set: BTreeSet<(i32, i32)> = cells.iter().copied().collect();
     let hand = mix(color, INK, 0.25);
     for &(x, y) in cells {
         for (dx, dy) in [(1, 0), (0, 1)] {
-            if set.contains(&(x + dx, y + dy)) {
+            if cells.contains(&(x + dx, y + dy)) {
                 let cx = ox + (x as f32 + 0.5 + dx as f32 * 0.5) * s;
                 let cy = oy + (y as f32 + 0.5 + dy as f32 * 0.5) * s;
                 let (w, h) = if dx == 1 { (s * 0.3, s * 0.16) } else { (s * 0.16, s * 0.3) };
@@ -181,8 +186,8 @@ pub struct Scene {
     cursor: (i32, i32),
     cursor_shown: (f32, f32),
     album: Vec<Option<Cells>>,
-    all: Vec<Cells>,
-    hint: Option<usize>,
+    found_shapes: Vec<Option<usize>>,
+    hint: Option<(usize, usize)>,
     phase: Phase,
     time: f32,
     pulse: Option<(usize, f32)>,
@@ -202,9 +207,19 @@ fn board_y(grid: i32) -> f32 {
 }
 
 impl Scene {
+    pub(crate) fn setup_stress(&mut self) {
+        let shapes = level_shapes(self.level);
+        for (index, shape) in shapes.iter().take(shapes.len() - 1).enumerate() {
+            self.album[index] = Some(shape.clone());
+            self.found_shapes[index] = Some(index);
+        }
+        self.hint = Some((shapes.len() - 1, shapes.len() - 1));
+        self.on.extend([(1, 1), (1, 2), (2, 2), (3, 2)]);
+    }
+
     pub fn new(level: usize) -> Scene {
         let l = &LEVELS[level];
-        let all = enumerate(l.n);
+        let count = level_shapes(level).len();
         let c = (l.grid / 2, l.grid / 2);
         Scene {
             level,
@@ -213,8 +228,8 @@ impl Scene {
             on: BTreeSet::new(),
             cursor: c,
             cursor_shown: (c.0 as f32, c.1 as f32),
-            album: vec![None; all.len()],
-            all,
+            album: vec![None; count],
+            found_shapes: vec![None; count],
             hint: None,
             phase: Phase::Build,
             time: 0.0,
@@ -281,20 +296,20 @@ impl Scene {
             Phase::Won => {}
             Phase::Check(t) => {
                 *t += dt;
-                if *t >= 0.45 {
+                if *t >= 0.16 || input.a {
                     self.judge(lang, out);
                 }
             }
             Phase::Collect { cells, slot, t } => {
                 *t += dt;
-                if *t >= 0.75 {
+                if *t >= 0.5 || (*t > 0.10 && input.any) {
                     let (cells, slot) = (normalize(cells), *slot);
                     self.album[slot] = Some(cells);
                     self.pulse = Some((slot, 0.0));
                     out.push(Event::Sfx(Sfx::Chime(3 + self.found().min(6))));
                     let r = self.slot_rect(slot);
                     out.push(Event::Burst(r.x + r.width / 2.0, r.y + r.height / 2.0, Self::slot_color(slot)));
-                    if self.hint == Some(slot) {
+                    if self.hint.is_some_and(|(hint_slot, _)| hint_slot == slot) {
                         self.hint = None;
                     }
                     if self.found() == self.album.len() {
@@ -308,7 +323,7 @@ impl Scene {
             Phase::Twin { t, slot, .. } => {
                 *t += dt;
                 let slot = *slot;
-                if *t >= 2.3 || (*t > 1.4 && input.a) {
+                if *t >= 1.70 || (*t > 0.18 && input.any) {
                     self.phase = Phase::Build;
                     self.pulse = Some((slot, 0.5));
                 }
@@ -356,8 +371,10 @@ impl Scene {
             }
         }
         if input.x {
-            if let Some(slot) = self.album.iter().position(|s| s.is_none()) {
-                self.hint = Some(slot);
+            if let (Some(slot), Some(shape)) =
+                (self.album.iter().position(Option::is_none), self.found_shapes.iter().position(Option::is_none))
+            {
+                self.hint = Some((slot, shape));
                 self.pulse = Some((slot, 0.0));
                 out.push(Event::Sfx(Sfx::Chime(4)));
                 self.say(tr(lang, T::PolyHint).to_string(), SKY);
@@ -365,31 +382,25 @@ impl Scene {
         }
     }
 
-    /// The shape a hint shows in an empty slot: a missing shape, the same
-    /// one for as long as it stays missing.
-    fn hinted_shape(&self) -> Option<Cells> {
-        let have: BTreeSet<Cells> = self.album.iter().flatten().map(|c| canonical(c)).collect();
-        self.all.iter().find(|s| !have.contains(*s)).cloned()
-    }
-
     fn judge(&mut self, lang: Lang, out: &mut Vec<Event>) {
         let cells = self.cells();
         let canon = canonical(&cells);
+        let shape_index = level_shapes(self.level).binary_search(&canon).expect("connected level shape");
         self.on.clear();
-        if let Some(slot) = self.album.iter().position(|s| s.as_ref().is_some_and(|c| canonical(c) == canon)) {
+        if let Some(slot) = self.found_shapes[shape_index] {
             let twin = self.album[slot].clone().unwrap_or_default();
             let sym = symmetry(&cells, &twin).unwrap_or(0);
             out.push(Event::Sfx(Sfx::Whoosh));
             self.say(tr(lang, T::PolyDup).to_string(), SKY);
             self.phase = Phase::Twin { cells, slot, sym, t: 0.0 };
         } else {
-            let hinted = self.hint.and_then(|_| self.hinted_shape());
-            let slot = if hinted.as_ref() == Some(&canon) {
-                self.hint.unwrap_or(0)
-            } else {
-                let free: Vec<usize> = (0..self.album.len()).filter(|i| self.album[*i].is_none()).collect();
-                *free.iter().find(|i| Some(**i) != self.hint).or(free.first()).unwrap_or(&0)
+            let slot = match self.hint {
+                Some((slot, hinted)) if hinted == shape_index => slot,
+                hint => (0..self.album.len())
+                    .find(|&index| self.album[index].is_none() && hint.is_none_or(|(slot, _)| slot != index))
+                    .expect("unreserved slot for new shape"),
             };
+            self.found_shapes[shape_index] = Some(slot);
             out.push(Event::Sfx(Sfx::Whoosh));
             self.say(tr(lang, T::PolyNew).to_string(), MINT);
             self.phase = Phase::Collect { cells, slot, t: 0.0 };
@@ -397,7 +408,11 @@ impl Scene {
     }
 
     pub fn draw(&self, ctx: &Ctx) {
-        backdrop(ctx.time, CREAM, PEACH);
+        if ctx.theme == ui::Theme::Play {
+            gradient(rect(0.0, 0.0, W, H), CREAM, PEACH);
+        } else {
+            ui::workbench(ctx.theme);
+        }
         let level = &LEVELS[self.level];
         let note = format!("{}/{}", self.found(), self.album.len());
         ui::header(ctx, ctx.t(level.name), SKY, Some(&note));
@@ -423,13 +438,19 @@ impl Scene {
         let g = self.grid;
         let (bx, by) = (board_x(g), board_y(g));
         let size = g as f32 * CELL;
-        panel(rect(bx - 12.0, by - 12.0, size + 24.0, size + 24.0), 18.0, PAPER);
+        let playful = ctx.theme == ui::Theme::Play;
+        let frame = rect(bx - 12.0, by - 12.0, size + 24.0, size + 24.0);
+        if playful {
+            panel(frame, 18.0, PAPER);
+        } else {
+            ui::work_panel(frame, ctx.theme, false);
+        }
         for y in 0..g {
             for x in 0..g {
                 rounded(
                     rect(bx + x as f32 * CELL + 4.0, by + y as f32 * CELL + 4.0, CELL - 8.0, CELL - 8.0),
-                    10.0,
-                    fade(LINE, 0.6),
+                    if playful { 8.0 } else { 2.0 },
+                    if playful { fade(LINE, 0.6) } else { ctx.theme.bg() },
                 );
             }
         }
@@ -441,9 +462,7 @@ impl Scene {
             Phase::Check(t) => (t * 30.0).sin() * 3.0,
             _ => 0.0,
         };
-        with_transform(bx, by - jiggle.abs(), 0.0, 1.0, 1.0, || {
-            shape(&cells, 0.0, 0.0, CELL, color, ctx.time, true);
-        });
+        shape(&cells, bx, by - jiggle.abs(), CELL, color, ctx.time, playful);
         if matches!(self.phase, Phase::Build) {
             let (cx, cy) = self.cursor_shown;
             let pulse = (ctx.time * 6.0).sin() * 2.0;
@@ -452,16 +471,21 @@ impl Scene {
             rounded_outline(rect(r.x + 3.0, r.y + 3.0, r.width - 6.0, r.height - 6.0), 11.0, 2.0, SUN);
         }
         let count = format!("{} / {}", cells.len(), self.n);
-        ctx.fonts.draw(&count, bx + size / 2.0, by + size + 27.0, 17.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw(&count, bx + size / 2.0, by + size + 27.0, 17.0, ctx.theme.muted(), Align::Center);
     }
 
     fn draw_album(&self, ctx: &Ctx) {
         let (ax, ay, aw, ah) = ALBUM;
-        panel(rect(ax, ay, aw, ah), 18.0, PAPER);
-        ctx.fonts.draw(ctx.t(T::Album), ax + 20.0, ay + 24.0, 20.0, INK, Align::Left);
+        let playful = ctx.theme == ui::Theme::Play;
+        let frame = rect(ax, ay, aw, ah);
+        if playful {
+            panel(frame, 18.0, PAPER);
+        } else {
+            ui::work_panel(frame, ctx.theme, false);
+        }
+        ctx.fonts.draw(ctx.t(T::Album), ax + 20.0, ay + 24.0, 20.0, ctx.theme.ink(), Align::Left);
         let note = format!("{}/{}", self.found(), self.album.len());
-        ctx.fonts.draw(&note, ax + aw - 20.0, ay + 24.0, 17.0, INK_SOFT, Align::Right);
-        let hinted = self.hint.and_then(|_| self.hinted_shape());
+        ctx.fonts.draw(&note, ax + aw - 20.0, ay + 24.0, 17.0, ctx.theme.muted(), Align::Right);
         for i in 0..self.album.len() {
             let r = self.slot_rect(i);
             let pulse = match self.pulse {
@@ -471,9 +495,14 @@ impl Scene {
             let grow = pulse * 4.0 * (t_wave(pulse));
             let rr = rect(r.x - grow, r.y - grow, r.width + grow * 2.0, r.height + grow * 2.0);
             let filled = self.album[i].is_some();
-            rounded(rr, 12.0, if filled { mix(Self::slot_color(i), PAPER, 0.82) } else { CREAM });
+            let radius = if playful { 12.0 } else { 5.0 };
+            rounded(
+                rr,
+                radius,
+                if filled { mix(Self::slot_color(i), ctx.theme.surface(), 0.82) } else { ctx.theme.bg() },
+            );
             if pulse > 0.0 {
-                rounded_outline(rr, 12.0, 3.0, fade(Self::slot_color(i), pulse));
+                rounded_outline(rr, radius, 3.0, fade(Self::slot_color(i), pulse));
             }
             let fit = |cells: &[(i32, i32)]| {
                 let (w, h) = extent(cells);
@@ -489,23 +518,22 @@ impl Scene {
                         s,
                         Self::slot_color(i),
                         ctx.time,
-                        true,
+                        false,
                     );
                 }
                 None => {
-                    if self.hint == Some(i) {
-                        if let Some(cells) = &hinted {
-                            let s = fit(cells);
-                            let (w, h) = extent(cells);
-                            let (ox, oy) =
-                                (r.x + r.width / 2.0 - w as f32 * s / 2.0, r.y + r.height / 2.0 - h as f32 * s / 2.0);
-                            for (x, y) in cells {
-                                rounded(
-                                    rect(ox + *x as f32 * s + 1.5, oy + *y as f32 * s + 1.5, s - 3.0, s - 3.0),
-                                    s * 0.22,
-                                    fade(SKY, 0.35 + 0.15 * (ctx.time * 3.0).sin()),
-                                );
-                            }
+                    if let Some((_, hinted)) = self.hint.filter(|(slot, _)| *slot == i) {
+                        let cells = &level_shapes(self.level)[hinted];
+                        let s = fit(cells);
+                        let (w, h) = extent(cells);
+                        let (ox, oy) =
+                            (r.x + r.width / 2.0 - w as f32 * s / 2.0, r.y + r.height / 2.0 - h as f32 * s / 2.0);
+                        for (x, y) in cells {
+                            rounded(
+                                rect(ox + *x as f32 * s + 1.5, oy + *y as f32 * s + 1.5, s - 3.0, s - 3.0),
+                                s * 0.22,
+                                fade(SKY, 0.35 + 0.15 * (ctx.time * 3.0).sin()),
+                            );
                         }
                     } else {
                         ctx.fonts.draw(
@@ -527,7 +555,7 @@ impl Scene {
         let (bx, by) = (board_x(g), board_y(g));
         match &self.phase {
             Phase::Collect { cells, slot, t } => {
-                let k = ease_in_out(t / 0.75);
+                let k = ease_in_out(t / 0.5);
                 let norm = normalize(cells);
                 let (w, h) = extent(&norm);
                 let mx = cells.iter().map(|c| c.0).min().unwrap_or(0);
@@ -539,7 +567,7 @@ impl Scene {
                 let s = CELL + (s_to - CELL) * k;
                 let arc = (k * std::f32::consts::PI).sin() * 70.0;
                 let (x, y) = (from.0 + (to.0 - from.0) * k, from.1 + (to.1 - from.1) * k - arc);
-                shape_centred(&norm, x, y, s, Self::slot_color(*slot), ctx.time, true);
+                shape_centred(&norm, x, y, s, Self::slot_color(*slot), ctx.time, ctx.theme == ui::Theme::Play);
             }
             Phase::Twin { cells, slot, sym, t } => {
                 let flip = *sym >= 4;
@@ -554,8 +582,8 @@ impl Scene {
                 let k_move = ease_in_out(t / 0.3);
                 let (x, y) = (from.0 + (centre.0 - from.0) * k_move, from.1 + (centre.1 - from.1) * k_move);
                 let color = Self::slot_color(*slot);
-                let flip_t = ((t - 0.35) / 0.45).clamp(0.0, 1.0);
-                let turn_t = ease_in_out((t - if flip { 0.85 } else { 0.35 }) / 0.6);
+                let flip_t = ((t - 0.25) / 0.35).clamp(0.0, 1.0);
+                let turn_t = ease_in_out((t - if flip { 0.62 } else { 0.25 }) / 0.43);
                 let (body, sx) = if flip && flip_t >= 0.5 {
                     (normalize(&transform(&norm, 4)), (flip_t * std::f32::consts::PI).cos().abs())
                 } else if flip {
@@ -563,7 +591,7 @@ impl Scene {
                 } else {
                     (norm.clone(), 1.0)
                 };
-                let fade_out = 1.0 - ((t - 1.9) / 0.4).clamp(0.0, 1.0);
+                let fade_out = 1.0 - ((t - 1.45) / 0.25).clamp(0.0, 1.0);
                 let scale = 0.9 * (0.4 + 0.6 * fade_out);
                 let (bw, bh) = extent(&body);
                 let (ox, oy) = (-bw as f32 * CELL / 2.0, -bh as f32 * CELL / 2.0);
@@ -572,7 +600,7 @@ impl Scene {
                     shape(&body, ox, oy, CELL, fade(color, fade_out), ctx.time, false);
                 });
                 // Faces stay upright while their shape turns.
-                if fade_out > 0.5 {
+                if fade_out > 0.5 && ctx.theme == ui::Theme::Play {
                     let (sin, cos) = rot.to_radians().sin_cos();
                     for (i, (cx, cy)) in body.iter().enumerate() {
                         let lx = (ox + (*cx as f32 + 0.5) * CELL) * sx * scale;

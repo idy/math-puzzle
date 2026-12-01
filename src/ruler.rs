@@ -61,8 +61,17 @@ pub fn measurable(marks: &[u32]) -> BTreeSet<u32> {
 }
 
 pub fn complete(marks: &[u32], len: u32) -> bool {
-    let m = measurable(marks);
-    (1..=len).all(|d| m.contains(&d))
+    let mut distances = 0u64;
+    for (index, left) in marks.iter().enumerate() {
+        for right in &marks[index + 1..] {
+            let distance = left.abs_diff(*right);
+            if distance <= len {
+                distances |= 1 << distance;
+            }
+        }
+    }
+    let required = (2u64 << len).wrapping_sub(2);
+    distances & required == required
 }
 
 /// All rulers of length `len` with `count` marks (ends included) that
@@ -438,6 +447,10 @@ impl Scene {
     }
 
     pub fn draw(&self, ctx: &Ctx) {
+        if let Mode::Design(design) = &self.mode {
+            self.draw_studio(ctx, design);
+            return;
+        }
         backdrop(ctx.time, CREAM, PEACH);
         let len = self.len;
         let name = ctx.t(LEVELS[self.level].name);
@@ -464,47 +477,72 @@ impl Scene {
                     ][1..],
                 );
             }
-            Mode::Design(d) => {
-                let placed = d.on.iter().filter(|x| **x).count() - 2;
-                ui::header(ctx, name, GRAPE, None);
-                ui::bubble(ctx, &describe(ctx, self.level), 70.0, GRAPE);
-                self.draw_badges(ctx, d);
-                let left = d.budget - placed;
-                let note = fill(ctx.t(T::MarksLeft), &[("k", left.to_string())]);
-                let w = ctx.fonts.width(&note, 16.0) + 28.0 + left.max(1) as f32 * 0.0;
-                rounded(
-                    rect(X1 + 24.0 - w, RY - 112.0, w, 28.0),
-                    14.0,
-                    if left == 0 { fade(INK_SOFT, 0.25) } else { fade(SUN, 0.35) },
-                );
-                ctx.fonts.draw(&note, X1 + 24.0 - w / 2.0, RY - 98.0, 16.0, INK, Align::Center);
-                draw_ruler(ctx, len, &d.on, false);
-                self.draw_flashes(ctx);
-                if let Some((p, age)) = d.hint {
-                    let x = px(len, p as f32);
-                    let pulse = 1.0 + (age * 8.0).sin() * 0.15;
-                    ring(x, RY + 14.0, 18.0 * pulse, 4.0, fade(SKY, 1.0 - age / 3.0));
-                }
-                if !d.won {
-                    let x = px(len, d.cursor_x);
-                    let bob = (ctx.time * 5.0).sin() * 3.0;
-                    rounded(rect(x - 14.0, RY - 2.0, 28.0, 70.0), 10.0, fade(SKY, 0.18));
-                    pencil(x, RY - 10.0 + bob, d.on[d.cursor as usize]);
-                }
-                ui::hints(
-                    ctx,
-                    &[
-                        (Btn::A, ctx.t(T::HintMark)),
-                        (Btn::X, ctx.t(T::HintHint)),
-                        (Btn::Y, ctx.t(T::HintSource)),
-                        (Btn::B, ctx.t(T::HintMenu)),
-                    ],
-                );
-            }
+            Mode::Design(_) => unreachable!(),
         }
         if let Some((text, age, color)) = &self.toast {
             ui::toast(ctx, text, W / 2.0, 412.0, *age, 1.8, *color);
         }
+    }
+
+    fn draw_studio(&self, ctx: &Ctx, design: &Design) {
+        let theme = ctx.theme;
+        ui::workbench(theme);
+        let covered = design.lit_at.iter().flatten().count();
+        ui::header(ctx, ctx.t(LEVELS[self.level].name), theme.accent(), Some(&format!("{covered} / {}", self.len)));
+        ui::bubble(ctx, &describe(ctx, self.level), 65.0, theme.accent());
+        ui::work_panel(rect(30.0, 139.0, 580.0, 88.0), theme, false);
+        ctx.fonts.draw(ctx.t(T::RulerCoverage), 46.0, 158.0, 16.0, theme.ink(), Align::Left);
+        let marks_left = design.budget + 2 - design.on.iter().filter(|&&marked| marked).count();
+        let note = fill(ctx.t(T::MarksLeft), &[("k", marks_left.to_string())]);
+        ctx.fonts.draw(&note, 593.0, 158.0, 16.0, theme.muted(), Align::Right);
+        let step = (550.0 / self.len as f32).min(55.0);
+        let left = (W - step * self.len as f32) / 2.0;
+        for length in 1..=self.len {
+            let area = rect(left + (length - 1) as f32 * step + 2.0, 174.0, step - 4.0, 34.0);
+            let lit = design.lit_at[length as usize].is_some();
+            rounded(area, 4.0, if lit { theme.accent() } else { theme.bg() });
+            let ink = if lit && theme == ui::Theme::Studio {
+                PAPER
+            } else if lit {
+                theme.bg()
+            } else {
+                theme.muted()
+            };
+            ctx.fonts.draw(&length.to_string(), area.x + area.width / 2.0, 191.0, 15.0, ink, Align::Center);
+        }
+        ui::work_panel(rect(42.0, RY - 8.0, 556.0, 77.0), theme, false);
+        let cursor = px(self.len, design.cursor_x);
+        let cursor_width = unit(self.len).min(28.0);
+        rounded(rect(cursor - cursor_width / 2.0, RY - 5.0, cursor_width, 70.0), 3.0, fade(theme.accent(), 0.24));
+        for position in 0..=self.len {
+            let left = px(self.len, position as f32);
+            let marked = design.on[position as usize];
+            line(left, RY, left, RY + if marked { 23.0 } else { 9.0 }, if marked { 3.0 } else { 1.0 }, theme.muted());
+            ctx.fonts.draw(
+                &position.to_string(),
+                left,
+                RY + 42.0,
+                14.0,
+                if marked { theme.ink() } else { theme.muted() },
+                Align::Center,
+            );
+        }
+        self.draw_flashes(ctx);
+        if let Some((position, _)) = design.hint {
+            ring(px(self.len, position as f32), RY + 43.0, 13.0, 2.0, theme.accent());
+        }
+        if let Some((text, age, color)) = &self.toast {
+            ui::toast(ctx, text, W / 2.0, 419.0, *age, 1.8, *color);
+        }
+        ui::hints(
+            ctx,
+            &[
+                (Btn::A, ctx.t(T::HintMark)),
+                (Btn::X, ctx.t(T::HintHint)),
+                (Btn::Y, ctx.t(T::HintSource)),
+                (Btn::B, ctx.t(T::HintMenu)),
+            ],
+        );
     }
 
     fn draw_targets(&self, ctx: &Ctx, m: &Measure) {
@@ -570,32 +608,6 @@ impl Scene {
         }
     }
 
-    fn draw_badges(&self, ctx: &Ctx, d: &Design) {
-        let len = self.len;
-        let step = (560.0 / len as f32).min(44.0);
-        let r = (step * 0.42).min(16.0);
-        let x0 = W / 2.0 - step * (len as f32 - 1.0) / 2.0;
-        let y = 172.0;
-        let size = (r * 1.25).clamp(13.0, 20.0);
-        for n in 1..=len {
-            let x = x0 + (n - 1) as f32 * step;
-            match d.lit_at[n as usize] {
-                Some(at) => {
-                    let k = ease_out_back(((self.time - at) / 0.4).clamp(0.0, 1.0));
-                    let rr = r * (0.6 + 0.4 * k);
-                    circle(x, y + 2.0, rr, fade(INK, 0.12));
-                    circle(x, y, rr, length_color(n));
-                    ctx.fonts.draw(&n.to_string(), x, y, size, PAPER, Align::Center);
-                }
-                None => {
-                    circle(x, y, r, PAPER);
-                    ring(x, y, r, 2.0, LINE);
-                    ctx.fonts.draw(&n.to_string(), x, y, size, INK_SOFT, Align::Center);
-                }
-            }
-        }
-    }
-
     fn draw_flashes(&self, ctx: &Ctx) {
         let len = self.len;
         for f in &self.flashes {
@@ -604,7 +616,7 @@ impl Scene {
             let grow = ease_out_cubic(f.age / 0.35);
             let (xa, xb) = (px(len, f.a as f32), px(len, f.b as f32));
             let h = (24.0 + (xb - xa) * 0.18).min(70.0) * grow;
-            let c = fade(length_color(n), alpha);
+            let c = fade(if ctx.theme == ui::Theme::Play { length_color(n) } else { ctx.theme.accent() }, alpha);
             let mid = (xa + xb) / 2.0;
             unsafe {
                 raylib_sys::DrawSplineSegmentBezierQuadratic(
@@ -619,24 +631,6 @@ impl Scene {
             ctx.fonts.draw(&n.to_string(), mid, RY - 2.0 - h, 17.0, fade(PAPER, alpha), Align::Center);
         }
     }
-}
-
-/// A pencil pointing down at (x, y): erasing shows its pink end instead.
-fn pencil(x: f32, y: f32, erase: bool) {
-    with_transform(x, y, 0.0, 1.0, 1.0, || {
-        if erase {
-            rounded(rect(-7.0, -46.0, 14.0, 30.0), 3.0, SKY);
-            rounded(rect(-7.0, -18.0, 14.0, 12.0), 4.0, PINK);
-            rounded(rect(-7.0, -22.0, 14.0, 5.0), 1.0, INK_SOFT);
-        } else {
-            rounded(rect(-7.0, -50.0, 14.0, 36.0), 3.0, SKY);
-            rounded(rect(-7.0, -54.0, 14.0, 8.0), 3.0, PINK);
-            unsafe {
-                raylib_sys::DrawTriangle(v(-7.0, -14.0), v(0.0, 0.0), v(7.0, -14.0), WOOD);
-                raylib_sys::DrawTriangle(v(-2.5, -5.0), v(0.0, 0.0), v(2.5, -5.0), INK);
-            }
-        }
-    });
 }
 
 fn marks_of(on: &[bool]) -> Vec<u32> {

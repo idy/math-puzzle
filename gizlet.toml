@@ -1,20 +1,21 @@
 id = "io.github.idy.math-puzzle"
 name = "Math Puzzle House"
-version = "0.1.1"
+version = "0.2.0"
 kind = "app"
 category = "game"
 subcategories = ["puzzle", "casual"]
-description = "Measure caterpillars with a ruler full of gaps and collect every shape that hand-holding squares can make: playful math puzzles for kids, each adapted from MathPuzzle.com and credited in the game."
+description = "Explore sparse rulers and polyominoes, then take on a full pentomino board and a fifteen-piece three-color challenge. Thirteen levels inspired by MathPuzzle.com."
 color = "#FFB765"
 license = "MIT"
 runtime = 1
 icon = "store/icon.png"
 cover = "store/cover.png"
 screenshots = [
+    "docs/screenshots/three-color.png",
+    "docs/screenshots/tiles.png",
     "docs/screenshots/ruler.png",
-    "docs/screenshots/design.png",
+    "docs/screenshots/master.png",
     "docs/screenshots/poly.png",
-    "docs/screenshots/twin.png",
     "docs/screenshots/title.png",
     "docs/screenshots/source.png",
 ]
@@ -23,7 +24,7 @@ screenshots = [
 zh-CN = "数学谜题屋"
 
 [descriptions]
-zh-CN = "用缺了刻度的尺子量毛毛虫，收集手拉手的方砖能排出的每一种形状：给孩子的数学谜题，每道都改编自 MathPuzzle.com，并在游戏里注明出处。"
+zh-CN = "从稀疏尺和多格骨牌入门，进阶挑战完整的五格骨牌铺板和十五片三色拼板。十三关均取材于 MathPuzzle.com，游戏内可查看出处。"
 
 [links]
 website = "https://github.com/idy/math-puzzle"
@@ -39,18 +40,28 @@ actions = { zh-CN = "挪动毛毛虫、铅笔或光标；选择" }
 
 [[controls]]
 button = "a"
-action = "Measure; draw or erase a mark; place a square"
-actions = { zh-CN = "量一量；画或擦刻度；放或拿方砖" }
+action = "Confirm, measure, mark, or pick up and place pieces"
+actions = { zh-CN = "确认、测量、标记或拿放拼片" }
 
 [[controls]]
 button = "b"
-action = "Back; level menu"
-actions = { zh-CN = "返回；关卡菜单" }
+action = "Back, cancel a piece move, or open the level menu"
+actions = { zh-CN = "返回、取消移动或打开关卡菜单" }
 
 [[controls]]
 button = "x"
-action = "Hint"
-actions = { zh-CN = "提示" }
+action = "Hint, switch tray and board, or return a held piece"
+actions = { zh-CN = "提示、切换拼片栏与棋盘，或将手中的拼片收回" }
+
+[[controls]]
+button = "l"
+action = "Rotate the held piece"
+actions = { zh-CN = "旋转手中的拼片" }
+
+[[controls]]
+button = "r"
+action = "Flip the held piece"
+actions = { zh-CN = "左右翻转手中的拼片" }
 
 [[controls]]
 button = "y"
@@ -61,6 +72,11 @@ actions = { zh-CN = "这道题从哪来" }
 button = "start"
 action = "Level menu"
 actions = { zh-CN = "关卡菜单" }
+
+[[controls]]
+button = "select"
+action = "Play or stop the voice guide"
+actions = { zh-CN = "播放或停止语音引导" }
 
 [[packages]]
 target = "aarch64-unknown-linux-gnu"

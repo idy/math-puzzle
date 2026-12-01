@@ -59,7 +59,7 @@ impl RawPad {
     }
 }
 
-const KEYS: [(K, Button); 19] = [
+const KEYS: [(K, Button); 20] = [
     (K::KEY_UP, Button::Up),
     (K::KEY_W, Button::Up),
     (K::KEY_DOWN, Button::Down),
@@ -79,6 +79,7 @@ const KEYS: [(K, Button); 19] = [
     (K::KEY_P, Button::Start),
     (K::KEY_TAB, Button::Select),
     (K::KEY_L, Button::R1),
+    (K::KEY_Q, Button::L1),
 ];
 
 const PAD: [(G, Button); 12] = [
@@ -124,7 +125,10 @@ pub struct Input {
     pub b: bool,
     pub x: bool,
     pub y: bool,
+    pub l: bool,
+    pub r: bool,
     pub start: bool,
+    pub select: bool,
     /// Any button or direction at all, to skip animations.
     pub any: bool,
 }
@@ -234,10 +238,13 @@ impl Controls {
             b: self.pressed(Button::B),
             x: self.pressed(Button::X),
             y: self.pressed(Button::Y),
-            start: self.pressed(Button::Start) || self.pressed(Button::Select),
+            l: self.pressed(Button::L1),
+            r: self.pressed(Button::R1),
+            start: self.pressed(Button::Start),
+            select: self.pressed(Button::Select),
             any: false,
         };
-        i.any = i.up || i.down || i.left || i.right || i.a || i.b || i.x || i.y || i.start;
+        i.any = i.up || i.down || i.left || i.right || i.a || i.b || i.x || i.y || i.l || i.r || i.start;
         i
     }
 }

@@ -28,7 +28,9 @@ mod save;
 mod sound;
 mod source;
 mod text;
+mod tiling;
 mod ui;
+mod voice;
 
 use raylib_sys::{self as ffi, Camera2D, ConfigFlags as F, Vector2};
 use std::ffi::CString;
@@ -72,6 +74,10 @@ fn main() {
         return;
     }
     let capture = std::env::var("MATHPUZZLE_CAPTURE").ok();
+    let profile_frames = std::env::var("MATHPUZZLE_PROFILE_FRAMES")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|count| (1..=10_000).contains(count));
     let scene = std::env::var("MATHPUZZLE_SCENE").unwrap_or_else(|_| "title".into());
     let default = match scene.as_str() {
         "cover" => (1920, 1080),
@@ -79,7 +85,10 @@ fn main() {
         _ => (1280, 960),
     };
     let (w, h) = if KMS { (0, 0) } else { env_size("MATHPUZZLE_WINDOW").unwrap_or(default) };
-    let mut flags = F::FLAG_VSYNC_HINT as u32 | F::FLAG_MSAA_4X_HINT as u32;
+    let mut flags = F::FLAG_VSYNC_HINT as u32;
+    if !KMS {
+        flags |= F::FLAG_MSAA_4X_HINT as u32;
+    }
     if !KMS && capture.is_none() {
         flags |= F::FLAG_WINDOW_RESIZABLE as u32;
     }
@@ -102,9 +111,14 @@ fn main() {
             ffi::SetWindowMinSize(320, 240);
         }
     }
+    let mut device_batch = KMS.then(|| Box::new(unsafe { ffi::rlLoadRenderBatch(24, 2048) }));
+    if let Some(batch) = &mut device_batch {
+        unsafe { ffi::rlSetRenderBatchActive(batch.as_mut()) };
+    }
     // Sound is a bonus: a device without audio still plays.
     let audio = capture.is_none()
-        && std::env::var("MATHPUZZLE_MUTE").map_or(true, |v| v != "1")
+        && profile_frames.is_none()
+        && !std::env::var("MATHPUZZLE_MUTE").is_ok_and(|value| value == "1")
         && unsafe {
             ffi::InitAudioDevice();
             ffi::IsAudioDeviceReady()
@@ -118,15 +132,22 @@ fn main() {
     let fonts = text::Fonts::new(zoom);
     let mut controls = input::Controls::new();
     let lang = i18n::Lang::from_env();
-    let progress = if capture.is_some() { save::Progress::memory() } else { save::Progress::from_env() };
+    let scripted = capture.is_some() || profile_frames.is_some();
+    let progress = if scripted { save::Progress::memory() } else { save::Progress::from_env() };
     let sounds = audio.then(|| sound::Sounds::new(true));
     let mut app = app::App::new(lang, progress, sounds, !KMS);
-    if capture.is_some() {
+    if audio && !std::env::var("MATHPUZZLE_VOICE").is_ok_and(|value| value == "0") {
+        app.voice = Some(voice::Voice::default());
+    }
+    if scripted {
         capture::setup(&mut app, &scene);
     }
     stop_on_sigterm();
     let start = unsafe { ffi::GetTime() };
+    let mut samples = Vec::with_capacity(profile_frames.unwrap_or_default());
+    let mut warmup = 30;
     while !unsafe { ffi::WindowShouldClose() } && !STOP.load(Ordering::Relaxed) && !app.quit {
+        let frame_start = profile_frames.map(|_| std::time::Instant::now());
         let dt = unsafe { ffi::GetFrameTime() }.min(0.1);
         let now = unsafe { ffi::GetTime() } - start;
         controls.poll(dt, now);
@@ -147,7 +168,14 @@ fn main() {
         }
         match scene.as_str() {
             "cover" if capture.is_some() => {
-                let ctx = ui::Ctx { fonts: &fonts, lang, swap_ab: false, time: 0.0, show_hints: false };
+                let ctx = ui::Ctx {
+                    fonts: &fonts,
+                    lang,
+                    swap_ab: false,
+                    time: 0.0,
+                    show_hints: false,
+                    theme: ui::Theme::Play,
+                };
                 app::draw_cover(&ctx, canvas_w);
             }
             "icon" if capture.is_some() => app::draw_icon(),
@@ -169,12 +197,38 @@ fn main() {
             }
             break;
         }
+        let work = frame_start.map(|start| start.elapsed().as_secs_f64() * 1000.0);
         unsafe { ffi::EndDrawing() };
+        if let (Some(limit), Some(work), Some(frame_start)) = (profile_frames, work, frame_start) {
+            if warmup > 0 {
+                warmup -= 1;
+            } else {
+                samples.push((work, frame_start.elapsed().as_secs_f64() * 1000.0));
+                if samples.len() == limit {
+                    report_profile(&samples, &scene);
+                    break;
+                }
+            }
+        }
     }
+    drop(app);
     unsafe {
+        if let Some(batch) = device_batch {
+            ffi::rlSetRenderBatchActive(std::ptr::null_mut());
+            ffi::rlUnloadRenderBatch(*batch);
+        }
         if audio {
             ffi::CloseAudioDevice();
         }
         ffi::CloseWindow();
     }
+}
+
+fn report_profile(samples: &[(f64, f64)], scene: &str) {
+    let mut work: Vec<_> = samples.iter().map(|sample| sample.0).collect();
+    let mut frame: Vec<_> = samples.iter().map(|sample| sample.1).collect();
+    work.sort_by(f64::total_cmp);
+    frame.sort_by(f64::total_cmp);
+    let p95 = (samples.len() * 95).div_ceil(100) - 1;
+    println!("{scene}: {} frames, work p95 {:.2} ms, paced frame p95 {:.2} ms", samples.len(), work[p95], frame[p95],);
 }

@@ -32,6 +32,12 @@ pub const POLY: Source = Source {
     short: "mathpuzzle.com/polyom.htm",
 };
 
+pub const TILING: Source =
+    Source { name: T::TileSourceName, by: T::PolySourceBy, idea: T::TileSourceIdea, url: POLY.url, short: POLY.short };
+
+pub const THREE_COLOR: Source =
+    Source { name: T::TileColor, by: T::ColorSourceBy, idea: T::ColorSourceIdea, url: POLY.url, short: POLY.short };
+
 /// The QR modules for `url`, dark as true, row by row.
 pub fn qr(url: &str) -> Vec<Vec<bool>> {
     match QrCode::encode_text(url, QrCodeEcc::Medium) {
@@ -66,23 +72,42 @@ pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
     unsafe { raylib_sys::DrawRectangleRec(rect(0.0, 0.0, W, H), fade(INK, 0.45 * (age / 0.2).min(1.0))) };
     with_transform(W / 2.0, H / 2.0, 0.0, k, k, || {
         let (x, y, w, h) = (-290.0, -214.0, 580.0, 404.0);
-        panel(rect(x, y, w, h), 22.0, CREAM);
-        rounded(rect(x, y, w, 52.0), 22.0, SUN);
-        rounded(rect(x, y + 30.0, w, 22.0), 0.0, SUN);
-        ctx.fonts.draw(ctx.t(T::SourceTitle), x + 26.0, y + 26.0, 24.0, INK, Align::Left);
+        let radius = if ctx.theme == ui::Theme::Play { 22.0 } else { 8.0 };
+        let header = if ctx.theme == ui::Theme::Play { SUN } else { ctx.theme.accent() };
+        panel(rect(x, y, w, h), radius, if ctx.theme == ui::Theme::Play { CREAM } else { ctx.theme.surface() });
+        rounded(rect(x, y, w, 52.0), radius, header);
+        rounded(rect(x, y + 30.0, w, 22.0), 0.0, header);
+        let title_ink = if ctx.theme == ui::Theme::Studio { PAPER } else { INK };
+        ctx.fonts.draw(ctx.t(T::SourceTitle), x + 26.0, y + 26.0, 24.0, title_ink, Align::Left);
         let col = 330.0;
         let mut cy = y + 70.0;
-        ctx.fonts.draw(ctx.t(src.name), x + 26.0, cy + 14.0, 24.0, CORAL, Align::Left);
+        ctx.fonts.draw(ctx.t(src.name), x + 26.0, cy + 14.0, 24.0, ctx.theme.accent(), Align::Left);
         cy += 38.0;
-        cy += ctx.fonts.paragraph(ctx.t(src.by), x + 26.0, cy, 15.0, col, INK_SOFT, Align::Left) + 8.0;
-        cy += ctx.fonts.paragraph(ctx.t(src.idea), x + 26.0, cy, 16.0, col, INK, Align::Left);
+        cy += ctx.fonts.paragraph(ctx.t(src.by), x + 26.0, cy, 15.0, col, ctx.theme.muted(), Align::Left) + 8.0;
+        cy += ctx.fonts.paragraph(ctx.t(src.idea), x + 26.0, cy, 16.0, col, ctx.theme.ink(), Align::Left);
         let _ = cy;
-        ctx.fonts.paragraph(ctx.t(T::SourceCredit), x + 26.0, y + h - 66.0, 13.0, w - 52.0, INK_SOFT, Align::Left);
+        ctx.fonts.paragraph(
+            ctx.t(T::SourceCredit),
+            x + 26.0,
+            y + h - 66.0,
+            13.0,
+            w - 52.0,
+            ctx.theme.muted(),
+            Align::Left,
+        );
         let qs = 150.0;
         let (qx, qy) = (x + w - 26.0 - qs - 4.0, y + 84.0);
         draw_qr(modules, qx, qy, qs);
-        ctx.fonts.draw(ctx.t(T::SourceScan), qx + qs / 2.0, qy + qs + 28.0, 17.0, INK, Align::Center);
-        ctx.fonts.paragraph(src.short, qx + qs / 2.0, qy + qs + 40.0, 13.0, qs + 30.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw(ctx.t(T::SourceScan), qx + qs / 2.0, qy + qs + 28.0, 17.0, ctx.theme.ink(), Align::Center);
+        ctx.fonts.paragraph(
+            src.short,
+            qx + qs / 2.0,
+            qy + qs + 40.0,
+            13.0,
+            qs + 30.0,
+            ctx.theme.muted(),
+            Align::Center,
+        );
     });
     ui::hints(ctx, &[(Btn::B, ctx.t(T::HintClose))]);
 }
@@ -93,7 +118,7 @@ mod tests {
 
     #[test]
     fn sources_link_to_mathpuzzle_and_encode_as_qr() {
-        for s in [RULER, POLY] {
+        for s in [RULER, POLY, TILING, THREE_COLOR] {
             assert!(s.url.starts_with("https://www.mathpuzzle.com/"));
             let m = qr(s.url);
             assert!(m.len() >= 21 && m.iter().all(|r| r.len() == m.len()));

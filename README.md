@@ -1,18 +1,22 @@
 # Math Puzzle House · 数学谜题屋
 
-Playful math puzzles for children of about 5 to 9, to play with a parent on a
-Gizlet handheld or a desktop. Every puzzle is adapted from an idea on
+Math puzzles for curious players on Gizlet handhelds and desktops. Start with
+short experiments, or jump straight into advanced and expert boards. Every puzzle is adapted from an idea on
 [MathPuzzle.com](https://www.mathpuzzle.com/) and credits it in the game: press
 Y on any puzzle for its source and a QR code to the original page.
 
 ![The Missing Marks](docs/screenshots/ruler.png)
 
-## Puzzles in 0.1
+## Puzzles
 
-| Puzzle | What the child does | Source |
+| Puzzle | Challenge | Source |
 | --- | --- | --- |
 | **The Missing Marks · 消失的刻度** (7 levels) | Measures caterpillars with a ruler that only has the marks 0, 1, 4 and 6 (4 − 1 = 3), then designs sparse rulers of 6 to 23 cm with as few marks as possible. Every measurable length lights up. | Ed Pegg Jr., [“Math Games: Rulers, Arrays, and Gracefulness”](https://www.mathpuzzle.com/MAA/30-Rulers%20and%20Arrays/mathgames_11_15_04.html) and the Sparse Rulers notes on MathPuzzle.com |
 | **Square Friends · 方砖朋友图鉴** (3 levels) | Places 3, 4 or 5 squares that hold hands edge to edge and collects each new shape in an album. A repeat turns and flips on screen until it matches its twin. | The [Polyforms page](https://www.mathpuzzle.com/polyom.htm) on MathPuzzle.com |
+| **Tiling Lab · 拼板研究室** (3 levels) | Tile a `5×12` board with four pentominoes fixed, then a bare `6×10` board with all twelve. The final board uses fifteen tetrominoes in three colors, with corner contact allowed and same-color edge contact forbidden. | [Polyforms](https://www.mathpuzzle.com/polyom.htm), including the three-color puzzle by Ed Pegg Jr. with assistance from Patrick Hamlyn. This version uses a newly designed piece set. |
+
+Introductory levels use the illustrated interface. Advanced levels use a light
+workbench, and expert levels switch to a dark grid with fewer animations.
 
 The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 
@@ -22,15 +26,24 @@ The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 | --- | --- | --- |
 | D-pad, left stick | Arrows, WASD | Move the caterpillar, pencil or cursor; choose |
 | A | Space, Enter, K | Measure; draw or erase a mark; place or remove a square |
-| B | Backspace, Esc, J | Back; open the level menu in a level; quit from the title on desktop |
-| X | I | Hint |
+| B | Backspace, Esc, J | Cancel a held piece, go back, open the level menu, or quit from the desktop title |
+| X | I | Hint in the original puzzles. In Tiling Lab, switch between tray and board or return the held piece to the tray |
 | Y | U | Where this puzzle comes from |
-| Start, Select | P, Tab | Level menu |
+| L / R | Q / L | Rotate clockwise / mirror a held tile |
+| Start | P | Level menu |
+| Select | Tab | Play or stop the current voice guide |
 | FN | | Back to the Gizlet Launcher |
 
 A and B follow the Launcher's swap setting (`GIZLET_SWAP_AB`). The game speaks
 Simplified Chinese, or English when `GIZLET_LANG` starts with `en`. Progress is
 saved in `progress.txt` under `GIZLET_SAVE_DIR` (`./save` on a desktop run).
+Unfinished Tiling Lab boards save after each accepted placement or removal in
+`tiling-<level>.txt` in the same directory.
+
+The first visit to each type of puzzle in a session plays a short voice
+guide in the interface language. Use Select or the level menu to hear it
+again. The ten MP3 files are embedded in the executable for offline play.
+Set `MATHPUZZLE_VOICE=0` to disable narration while keeping sound effects.
 
 ## Platforms
 
@@ -70,10 +83,22 @@ The game renders its own screenshots, cover and icon:
 MATHPUZZLE_CAPTURE=shot.png MATHPUZZLE_SCENE=design ./target/debug/math-puzzle
 ```
 
-Scenes are `title`, `levels`, `ruler`, `design`, `poly`, `twin`, `source`,
-`win`, `cover` (1920×1080) and `icon` (1024×1024); other screens capture at
+Scenes include `title`, `levels`, `ruler`, `design`, `master`, `poly`,
+`poly-stress`, `twin`, `tiles`, `three-color`, `source`, `color-source`,
+`win`, `cover` (1920×1080) and `icon` (1024×1024). Other screens capture at
 1280×960. `scripts/store-art.sh` regenerates every image in `store/` and
 `docs/screenshots/`.
+
+To measure a crowded pentomino album at the handheld's resolution on a desktop:
+
+```sh
+MATHPUZZLE_SCENE=poly-stress MATHPUZZLE_WINDOW=640x480 \
+  MATHPUZZLE_PROFILE_FRAMES=300 ./scripts/dev.sh run --release
+```
+
+The profile reports p95 work time through raylib batch submission and p95
+full-frame time including buffer swap and pacing. Desktop timings do not
+measure the handheld GPU.
 
 ## Key files
 
@@ -81,12 +106,14 @@ Scenes are `title`, `levels`, `ruler`, `design`, `poly`, `twin`, `source`,
 | --- | --- |
 | `src/ruler.rs` | The Missing Marks: levels, sparse-ruler logic, hints and drawing |
 | `src/poly.rs` | Square Friends: polyomino enumeration, symmetry and the album |
+| `src/tiling.rs` | Tiling Lab: piece placement, adjacency constraints and resumable boards |
 | `src/app.rs` | Title, level paths, pause, win and source cards; Store cover and icon |
 | `src/source.rs` | Puzzle credits and QR codes |
 | `src/i18n.rs` | Every string in Chinese and English |
 | `src/text.rs`, `src/gfx.rs`, `src/ui.rs` | Fonts, drawing kit and shared widgets |
 | `src/input.rs`, `src/evdev.rs` | Keyboard, gamepad and handheld buttons |
 | `src/sound.rs` | Sound effects synthesized at start-up |
+| `src/voice.rs` | Embedded voice guides and audio streaming |
 | `gizlet.toml` | Store and package metadata |
 | `scripts/package.sh`, `scripts/pack.py` | Package builds |
 

@@ -9,6 +9,6 @@ bin=target/debug/math-puzzle
 mkdir -p store docs/screenshots
 MATHPUZZLE_CAPTURE="$root/store/icon.png" MATHPUZZLE_SCENE=icon "$bin"
 MATHPUZZLE_CAPTURE="$root/store/cover.png" MATHPUZZLE_SCENE=cover "$bin"
-for scene in ruler design poly twin title source; do
+for scene in ruler master poly tiles three-color title source; do
     MATHPUZZLE_CAPTURE="$root/docs/screenshots/$scene.png" MATHPUZZLE_SCENE=$scene "$bin"
 done

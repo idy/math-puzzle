@@ -13,6 +13,82 @@ pub struct Ctx<'a> {
     pub time: f32,
     /// False under an overlay card, which shows its own hints instead.
     pub show_hints: bool,
+    pub theme: Theme,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Theme {
+    Play,
+    Studio,
+    Expert,
+}
+
+impl Theme {
+    pub fn bg(self) -> Color {
+        match self {
+            Self::Play => CREAM,
+            Self::Studio => rgb(0xE5EBE7),
+            Self::Expert => rgb(0x101A28),
+        }
+    }
+
+    pub fn surface(self) -> Color {
+        match self {
+            Self::Play => PAPER,
+            Self::Studio => rgb(0xF9FAF6),
+            Self::Expert => rgb(0x202F42),
+        }
+    }
+
+    pub fn ink(self) -> Color {
+        if self == Self::Expert {
+            rgb(0xEDF4F9)
+        } else {
+            rgb(0x203837)
+        }
+    }
+
+    pub fn muted(self) -> Color {
+        if self == Self::Expert {
+            rgb(0xAEC0D3)
+        } else {
+            rgb(0x486460)
+        }
+    }
+
+    pub fn accent(self) -> Color {
+        if self == Self::Expert {
+            rgb(0x8DE6CF)
+        } else {
+            rgb(0x276960)
+        }
+    }
+
+    pub fn label(self) -> T {
+        match self {
+            Self::Play => T::TierPlay,
+            Self::Studio => T::TierStudio,
+            Self::Expert => T::TierExpert,
+        }
+    }
+}
+
+pub fn workbench(theme: Theme) {
+    let background = theme.bg();
+    rounded(rect(0.0, 0.0, W, H), 0.0, background);
+    let grid = fade(theme.muted(), if theme == Theme::Expert { 0.17 } else { 0.10 });
+    for column in (0..640).step_by(20) {
+        line(column as f32, 0.0, column as f32, H, 1.0, grid);
+    }
+    for row in (0..480).step_by(20) {
+        line(0.0, row as f32, W, row as f32, 1.0, grid);
+    }
+}
+
+pub fn work_panel(area: raylib_sys::Rectangle, theme: Theme, focused: bool) {
+    rounded(area, 8.0, theme.surface());
+    let border = if focused { theme.accent() } else { fade(theme.muted(), 0.40) };
+    rounded_outline(area, 8.0, if focused { 2.0 } else { 1.0 }, border);
 }
 
 impl Ctx<'_> {
@@ -27,6 +103,8 @@ pub enum Btn {
     B,
     X,
     Y,
+    L,
+    R,
     Start,
     Dpad,
 }
@@ -37,6 +115,8 @@ fn badge(ctx: &Ctx, b: Btn, x: f32, y: f32) -> f32 {
         (Btn::A, true) | (Btn::B, false) => ("B", SUN),
         (Btn::X, _) => ("X", SKY),
         (Btn::Y, _) => ("Y", MINT),
+        (Btn::L, _) => ("L", SKY),
+        (Btn::R, _) => ("R", GRAPE),
         (Btn::Start, _) => ("START", INK_SOFT),
         (Btn::Dpad, _) => ("", INK_SOFT),
     };
@@ -54,8 +134,12 @@ fn badge(ctx: &Ctx, b: Btn, x: f32, y: f32) -> f32 {
             20.0
         }
         _ => {
-            circle(x + 10.0, y, 10.0, c);
-            ctx.fonts.draw(label, x + 10.0, y, 15.0, PAPER, Align::Center);
+            if ctx.theme == Theme::Play {
+                circle(x + 10.0, y, 10.0, c);
+            } else {
+                rounded(rect(x, y - 10.0, 20.0, 20.0), 4.0, c);
+            }
+            ctx.fonts.draw(label, x + 10.0, y, 15.0, if ctx.theme == Theme::Play { PAPER } else { INK }, Align::Center);
             20.0
         }
     }
@@ -66,17 +150,27 @@ pub fn hints(ctx: &Ctx, items: &[(Btn, &str)]) {
     if !ctx.show_hints {
         return;
     }
-    let size = 15.0;
-    let gap = 18.0;
-    let total: f32 = items.iter().map(|(_, s)| 20.0 + 6.0 + ctx.fonts.width(s, size)).sum::<f32>()
-        + gap * (items.len() as f32 - 1.0);
-    let total = total + if items.iter().any(|(b, _)| *b == Btn::Start) { 30.0 } else { 0.0 };
+    let size = if items.len() > 5 { 13.0 } else { 15.0 };
+    let gap = if ctx.theme == Theme::Play { 18.0 } else { 12.0 };
+    let total = items
+        .iter()
+        .map(|(button, text)| {
+            let width = if *button == Btn::Start { ctx.fonts.width("START", 13.0) + 14.0 } else { 20.0 };
+            width + 6.0 + ctx.fonts.width(text, size)
+        })
+        .sum::<f32>()
+        + gap * items.len().saturating_sub(1) as f32;
     let y = H - 22.0;
-    rounded(rect((W - total) / 2.0 - 14.0, y - 15.0, total + 28.0, 30.0), 15.0, fade(PAPER, 0.85));
+    let area = rect((W - total) / 2.0 - 14.0, y - 15.0, total + 28.0, 30.0);
+    if ctx.theme == Theme::Play {
+        rounded(area, 15.0, fade(PAPER, 0.85));
+    } else {
+        work_panel(area, ctx.theme, false);
+    }
     let mut x = (W - total) / 2.0;
     for (b, s) in items {
         x += badge(ctx, *b, x, y) + 6.0;
-        ctx.fonts.draw(s, x, y, size, INK, Align::Left);
+        ctx.fonts.draw(s, x, y, size, if ctx.theme == Theme::Play { INK } else { ctx.theme.ink() }, Align::Left);
         x += ctx.fonts.width(s, size) + gap;
     }
 }
@@ -84,6 +178,16 @@ pub fn hints(ctx: &Ctx, items: &[(Btn, &str)]) {
 /// The title strip: a coloured tab with the screen's name, and an optional
 /// right-hand note such as a score.
 pub fn header(ctx: &Ctx, title: &str, color: Color, note: Option<&str>) {
+    if ctx.theme != Theme::Play {
+        rounded(rect(0.0, 0.0, W, 56.0), 0.0, ctx.theme.surface());
+        line(0.0, 56.0, W, 56.0, 1.0, fade(ctx.theme.muted(), 0.45));
+        rounded(rect(20.0, 15.0, 3.0, 26.0), 1.0, ctx.theme.accent());
+        ctx.fonts.draw(title, 32.0, 28.0, 25.0, ctx.theme.ink(), Align::Left);
+        if let Some(note) = note {
+            ctx.fonts.draw(note, W - 22.0, 28.0, 19.0, ctx.theme.accent(), Align::Right);
+        }
+        return;
+    }
     let w = ctx.fonts.width(title, 24.0) + 40.0;
     panel(rect(18.0, 14.0, w, 42.0), 21.0, color);
     ctx.fonts.draw(title, 38.0, 35.0, 24.0, PAPER, Align::Left);
@@ -102,9 +206,14 @@ pub fn bubble(ctx: &Ctx, text: &str, y: f32, accent: Color) -> f32 {
     let pad = 8.0;
     let lines = ctx.fonts.lines(text, size, W - 120.0);
     let h = lines.len() as f32 * Fonts::lead(size) + pad * 2.0;
-    panel(rect(30.0, y, W - 60.0, h), 16.0, PAPER);
-    rounded(rect(30.0, y, 8.0, h), 4.0, accent);
-    ctx.fonts.paragraph(text, 54.0, y + pad, size, W - 120.0, INK, Align::Left);
+    let area = rect(30.0, y, W - 60.0, h);
+    if ctx.theme == Theme::Play {
+        panel(area, 16.0, PAPER);
+        rounded(rect(30.0, y, 8.0, h), 4.0, accent);
+    } else {
+        work_panel(area, ctx.theme, false);
+    }
+    ctx.fonts.paragraph(text, 54.0, y + pad, size, W - 120.0, ctx.theme.ink(), Align::Left);
     h
 }
 
