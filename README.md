@@ -14,9 +14,15 @@ Y on any puzzle for its source and a QR code to the original page.
 | **The Missing Marks · 消失的刻度** (7 levels) | Measures caterpillars with a ruler that only has the marks 0, 1, 4 and 6 (4 − 1 = 3), then designs sparse rulers of 6 to 23 cm with as few marks as possible. Every measurable length lights up. | Ed Pegg Jr., [“Math Games: Rulers, Arrays, and Gracefulness”](https://www.mathpuzzle.com/MAA/30-Rulers%20and%20Arrays/mathgames_11_15_04.html) and the Sparse Rulers notes on MathPuzzle.com |
 | **Square Friends · 方砖朋友图鉴** (3 levels) | Places 3, 4 or 5 squares that hold hands edge to edge and collects each new shape in an album. A repeat turns and flips on screen until it matches its twin. | The [Polyforms page](https://www.mathpuzzle.com/polyom.htm) on MathPuzzle.com |
 | **Tiling Lab · 拼板研究室** (3 levels) | Tile a `5×12` board with four pentominoes fixed, then a bare `6×10` board with all twelve. The final board uses fifteen tetrominoes in three colors, with corner contact allowed and same-color edge contact forbidden. | [Polyforms](https://www.mathpuzzle.com/polyom.htm), including the three-color puzzle by Ed Pegg Jr. with assistance from Patrick Hamlyn. This version uses a newly designed piece set. |
+| **Magic Squares · 魔方阵** (6 levels) | Lo Shu nearly filled in, then from two clues, then from nothing; Dürer's 1514 square, the full 4×4 challenge, and a multiplicative square where every line multiplies to 4096. | Ed Pegg Jr., [“Math Games: Times Square Magic”](https://www.mathpuzzle.com/MAA/43-Multiplicative%20Magic%20Squares/mathgames_11_07_05.html), 2005 |
+| **Queens · 皇后谜题** (6 levels) | Peaceful queens on 4×4, 5×5, 6×6 and 8×8 boards, then guard the whole chessboard with five queens, and place eight peaceful queens with no three on a line of any slope (8 of the 92 answers). | Ed Pegg Jr., [“Math Games: Chessboard Tasks”](https://www.mathpuzzle.com/MAA/36-Chessboard%20Tasks/mathgames_04_11_05.html), 2005 |
+| **Graceful Trees · 优雅树** (6 levels) | Label a tree's circles with different numbers from 0 to the number of lines so the differences along the lines are exactly 1, 2, 3, … The Graceful Tree Conjecture says every tree can be labelled this way; nobody has proved it. | Ed Pegg Jr., [“Math Games: Rulers, Arrays, and Gracefulness”](https://www.mathpuzzle.com/MAA/30-Rulers%20and%20Arrays/mathgames_11_15_04.html), 2004 |
 
 Introductory levels use the illustrated interface. Advanced levels use a light
 workbench, and expert levels switch to a dark grid with fewer animations.
+The title shows three puzzle cards at a time; press left and right (or L and R)
+to slide to the others. Each card has a star per level, and a medal once every
+level is finished.
 
 The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 
@@ -24,12 +30,12 @@ The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 
 | Handheld | Keyboard | Does |
 | --- | --- | --- |
-| D-pad, left stick | Arrows, WASD | Move the caterpillar, pencil or cursor; choose |
-| A | Space, Enter, K | Measure; draw or erase a mark; place or remove a square |
-| B | Backspace, Esc, J | Cancel a held piece, go back, open the level menu, or quit from the desktop title |
+| D-pad, left stick | Arrows, WASD | Move the caterpillar, pencil or cursor; choose a number or a puzzle |
+| A | Space, Enter, K | Measure; draw or erase a mark; place or remove a square or a queen; fill or clear a number |
+| B | Backspace, Esc, J | Cancel a held piece or a number pick, go back, open the level menu, or quit from the desktop title |
 | X | I | Hint in the original puzzles. In Tiling Lab, switch between tray and board or return the held piece to the tray |
 | Y | U | Where this puzzle comes from |
-| L / R | Q / L | Rotate clockwise / mirror a held tile |
+| L / R | Q / L | Rotate clockwise / mirror a held tile; previous / next puzzle on the title |
 | Start | P | Level menu |
 | Select | Tab | Play or stop the current voice guide |
 | FN | | Back to the Gizlet Launcher |
@@ -42,8 +48,14 @@ Unfinished Tiling Lab boards save after each accepted placement or removal in
 
 The first visit to each type of puzzle in a session plays a short voice
 guide in the interface language. Use Select or the level menu to hear it
-again. The ten MP3 files are embedded in the executable for offline play.
+again. The sixteen MP3 files are embedded in the executable for offline play.
 Set `MATHPUZZLE_VOICE=0` to disable narration while keeping sound effects.
+
+Two looping background tracks play under the game: a bright one on the
+introductory screens and a driving electronic one on advanced and expert
+levels. They fade between each other and duck under a voice guide. Turn the
+music off in the level menu (the choice is saved in `music.txt`) or with
+`MATHPUZZLE_MUSIC=0`.
 
 ## Platforms
 
@@ -85,7 +97,8 @@ MATHPUZZLE_CAPTURE=shot.png MATHPUZZLE_SCENE=design ./target/debug/math-puzzle
 
 Scenes include `title`, `levels`, `ruler`, `design`, `master`, `poly`,
 `poly-stress`, `twin`, `tiles`, `three-color`, `source`, `color-source`,
-`win`, `cover` (1920×1080) and `icon` (1024×1024). Other screens capture at
+`win`, `title-more`, `magic`, `magic-expert`, `queens`, `queens-cover`,
+`graceful`, `graceful-expert`, `cover` (1920×1080) and `icon` (1024×1024). Other screens capture at
 1280×960. `scripts/store-art.sh` regenerates every image in `store/` and
 `docs/screenshots/`.
 
@@ -107,6 +120,10 @@ measure the handheld GPU.
 | `src/ruler.rs` | The Missing Marks: levels, sparse-ruler logic, hints and drawing |
 | `src/poly.rs` | Square Friends: polyomino enumeration, symmetry and the album |
 | `src/tiling.rs` | Tiling Lab: piece placement, adjacency constraints and resumable boards |
+| `src/magic.rs` | Magic Squares: sum and product squares, solver and hints |
+| `src/queens.rs` | Queens: peaceful, guarding and no-three-in-line boards, solver and hints |
+| `src/graceful.rs` | Graceful Trees: tree layouts, graceful labelling solver and hints |
+| `src/tray.rs` | The number tray shared by the number puzzles |
 | `src/app.rs` | Title, level paths, pause, win and source cards; Store cover and icon |
 | `src/source.rs` | Puzzle credits and QR codes |
 | `src/i18n.rs` | Every string in Chinese and English |
@@ -114,6 +131,7 @@ measure the handheld GPU.
 | `src/input.rs`, `src/evdev.rs` | Keyboard, gamepad and handheld buttons |
 | `src/sound.rs` | Sound effects synthesized at start-up |
 | `src/voice.rs` | Embedded voice guides and audio streaming |
+| `src/music.rs` | Looping background music |
 | `gizlet.toml` | Store and package metadata |
 | `scripts/package.sh`, `scripts/pack.py` | Package builds |
 

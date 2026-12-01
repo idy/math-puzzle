@@ -47,6 +47,18 @@ impl Progress {
         }
     }
 
+    /// Background music is on unless the player turned it off (`music.txt`).
+    pub fn music_on(&self) -> bool {
+        let Some(path) = &self.path else { return true };
+        std::fs::read_to_string(path.with_file_name("music.txt")).map_or(true, |text| text.trim() != "off")
+    }
+
+    pub fn set_music(&self, on: bool) {
+        if let Some(path) = &self.path {
+            write_atomic(&path.with_file_name("music.txt"), if on { "on\n" } else { "off\n" });
+        }
+    }
+
     fn write(&self) {
         let Some(path) = &self.path else { return };
         write_atomic(path, &render(&self.done));

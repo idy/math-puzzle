@@ -1,6 +1,8 @@
 # Math Puzzle House
 
-Thirteen math challenges, from short experiments to full expert boards.
+Thirty-one math challenges in six puzzles, from short experiments to full expert
+boards. Slide through the puzzles on the title; each card collects a star per
+level and a medal when every level is done.
 Each puzzle starts from an idea on [MathPuzzle.com](https://www.mathpuzzle.com/)
 and credits the source in the game.
 
@@ -25,17 +27,39 @@ Finish a `5×12` board with four pieces already fixed, then fill an empty
 place fifteen pieces so that pieces of the same color never share an edge.
 Rotate and flip pieces with the shoulder buttons. Unfinished boards are saved.
 
+## Magic Squares
+
+Fill a grid so every row, column and diagonal adds up the same. Start with Lo
+Shu nearly filled in, rebuild it from two clues, then from nothing. Complete
+Dürer's 1514 square, solve the full 4×4 square from just the year, and finish
+with a multiplicative square where every line multiplies to 4096.
+
+## Queens
+
+Place queens that cannot capture each other on 4×4, 5×5, 6×6 and 8×8 boards.
+The expert boards come from Ed Pegg Jr.'s Chessboard Tasks: guard every square
+of the chessboard with only five queens, and place eight peaceful queens with
+no three on any straight line.
+
+## Graceful Trees
+
+Label the circles of a tree so the differences along its lines are exactly 1,
+2, 3 and so on. Mathematicians believe every tree can be labelled like this,
+but nobody has proved it yet.
+
 ## Tips
 
-- Press X for hints in The Missing Marks' ruler designs and Square Friends.
+- Press X for hints in every puzzle except Tiling Lab.
 - In Tiling Lab, press X to switch between the tray and the board, or to return a held piece.
 - Press Y on any puzzle to see where it comes from, with a QR code to the
   original page.
 - Press Select to hear or stop the offline voice guide in English or Chinese.
+- Background music plays throughout; turn it off in the level menu (Start).
 - Take turns: let your child hide a mark or build a shape, then you guess.
 
 ## Credits
 
 Puzzle ideas by Ed Pegg Jr. on MathPuzzle.com. Fonts: Varela Round and
-ZCOOL KuaiLe (SIL OFL). Code, art and sound are original and MIT-licensed:
+ZCOOL KuaiLe (SIL OFL). Voice guides and music were generated with Forge
+(Doubao, ElevenLabs). Code, art and sound effects are original and MIT-licensed:
 [github.com/idy/math-puzzle](https://github.com/idy/math-puzzle).

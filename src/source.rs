@@ -38,6 +38,30 @@ pub const TILING: Source =
 pub const THREE_COLOR: Source =
     Source { name: T::TileColor, by: T::ColorSourceBy, idea: T::ColorSourceIdea, url: POLY.url, short: POLY.short };
 
+pub const MAGIC: Source = Source {
+    name: T::MagicSourceName,
+    by: T::MagicSourceBy,
+    idea: T::MagicSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/43-Multiplicative%20Magic%20Squares/mathgames_11_07_05.html",
+    short: "mathpuzzle.com · Times Square Magic",
+};
+
+pub const QUEENS: Source = Source {
+    name: T::QueensSourceName,
+    by: T::QueensSourceBy,
+    idea: T::QueensSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/36-Chessboard%20Tasks/mathgames_04_11_05.html",
+    short: "mathpuzzle.com · Chessboard Tasks",
+};
+
+pub const GRACEFUL: Source = Source {
+    name: T::GracefulSourceName,
+    by: T::RulerSourceBy,
+    idea: T::GracefulSourceIdea,
+    url: RULER.url,
+    short: RULER.short,
+};
+
 /// The QR modules for `url`, dark as true, row by row.
 pub fn qr(url: &str) -> Vec<Vec<bool>> {
     match QrCode::encode_text(url, QrCodeEcc::Medium) {

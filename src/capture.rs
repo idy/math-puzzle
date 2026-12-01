@@ -7,6 +7,7 @@ use crate::tiling;
 
 pub const SCENES: &[&str] = &[
     "title",
+    "title-more",
     "levels",
     "ruler",
     "design",
@@ -19,6 +20,12 @@ pub const SCENES: &[&str] = &[
     "color-source",
     "source",
     "win",
+    "magic",
+    "magic-expert",
+    "queens",
+    "queens-cover",
+    "graceful",
+    "graceful-expert",
     "cover",
     "icon",
 ];
@@ -59,6 +66,43 @@ pub fn setup(app: &mut App, scene: &str) {
         eprintln!("math-puzzle: unknown scene {scene}; one of {}", SCENES.join(", "));
     }
     match scene {
+        "title" | "title-more" => {
+            for level in 0..7 {
+                app.progress.finish("ruler", level);
+            }
+            app.progress.finish("poly", 0);
+            app.progress.finish("magic", 0);
+            app.progress.finish("magic", 1);
+            if scene == "title-more" {
+                taps(app, "r r r r");
+            }
+            idle(app, 1.0);
+        }
+        "magic" => {
+            app.start_level(Puzzle::Magic, 0);
+            taps(app, "r a d");
+            idle(app, 0.4);
+        }
+        "magic-expert" => {
+            app.start_level(Puzzle::Magic, 4);
+            taps(app, "a r a d a");
+            idle(app, 0.4);
+        }
+        "queens" => {
+            app.start_level(Puzzle::Queens, 3);
+            taps(app, "a r r a d a l l l l a");
+            idle(app, 0.4);
+        }
+        "queens-cover" => {
+            app.start_level(Puzzle::Queens, 4);
+            taps(app, "a d d a r r r a");
+            idle(app, 0.4);
+        }
+        "graceful" | "graceful-expert" => {
+            app.start_level(Puzzle::Graceful, if scene == "graceful" { 1 } else { 5 });
+            taps(app, "a a r a r r a");
+            idle(app, 0.4);
+        }
         "levels" => {
             app.progress.finish("ruler", 0);
             app.progress.finish("ruler", 1);

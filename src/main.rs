@@ -8,6 +8,7 @@
 //! - `GIZLET_SAVE_DIR`: where progress is kept (`./save` otherwise).
 //! - `MATHPUZZLE_WINDOW=WxH`: the desktop window size (default 1280x960).
 //! - `MATHPUZZLE_MUTE=1`: no sound.
+//! - `MATHPUZZLE_MUSIC=0`: no background music (sound effects stay on).
 //! - `MATHPUZZLE_CAPTURE=FILE.png` with `MATHPUZZLE_SCENE` (see
 //!   `capture::SCENES`): set up a scene, render one frame to a PNG and exit.
 
@@ -20,15 +21,20 @@ mod capture;
 mod evdev;
 mod fx;
 mod gfx;
+mod graceful;
 mod i18n;
 mod input;
+mod magic;
+mod music;
 mod poly;
+mod queens;
 mod ruler;
 mod save;
 mod sound;
 mod source;
 mod text;
 mod tiling;
+mod tray;
 mod ui;
 mod voice;
 
@@ -110,6 +116,11 @@ fn main() {
         if !KMS {
             ffi::SetWindowMinSize(320, 240);
         }
+        // Fonts and sounds take about a second on the handheld: show the
+        // title's colours at once rather than a black screen meanwhile.
+        if capture.is_none() && profile_frames.is_none() {
+            splash();
+        }
     }
     let mut device_batch = KMS.then(|| Box::new(unsafe { ffi::rlLoadRenderBatch(24, 2048) }));
     if let Some(batch) = &mut device_batch {
@@ -138,6 +149,9 @@ fn main() {
     let mut app = app::App::new(lang, progress, sounds, !KMS);
     if audio && !std::env::var("MATHPUZZLE_VOICE").is_ok_and(|value| value == "0") {
         app.voice = Some(voice::Voice::default());
+    }
+    if audio && !std::env::var("MATHPUZZLE_MUSIC").is_ok_and(|value| value == "0") {
+        app.music = Some(music::Music::new(app.progress.music_on()));
     }
     if scripted {
         capture::setup(&mut app, &scene);
@@ -221,6 +235,22 @@ fn main() {
             ffi::CloseAudioDevice();
         }
         ffi::CloseWindow();
+    }
+}
+
+/// One frame of the title's colours with three dots, shown while the fonts,
+/// sounds and music load.
+fn splash() {
+    let (sw, sh) = unsafe { (ffi::GetRenderWidth() as f32, ffi::GetRenderHeight() as f32) };
+    let unit = sh / gfx::H;
+    unsafe {
+        ffi::BeginDrawing();
+        ffi::ClearBackground(gfx::CREAM);
+        gfx::gradient(gfx::rect(0.0, 0.0, sw, sh), gfx::CREAM, gfx::PEACH);
+        for (i, color) in [gfx::CORAL, gfx::SUN, gfx::SKY].into_iter().enumerate() {
+            gfx::circle(sw / 2.0 + (i as f32 - 1.0) * 30.0 * unit, sh / 2.0, 9.0 * unit, color);
+        }
+        ffi::EndDrawing();
     }
 }
 

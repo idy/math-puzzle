@@ -8,6 +8,9 @@ pub enum Guide {
     Squares,
     Tiling,
     Colors,
+    Magic,
+    Queens,
+    Graceful,
 }
 
 impl Guide {
@@ -23,6 +26,12 @@ impl Guide {
             (Self::Tiling, Lang::En) => include_bytes!("../assets/voice/tiling-en.mp3"),
             (Self::Colors, Lang::Zh) => include_bytes!("../assets/voice/colors-zh.mp3"),
             (Self::Colors, Lang::En) => include_bytes!("../assets/voice/colors-en.mp3"),
+            (Self::Magic, Lang::Zh) => include_bytes!("../assets/voice/magic-zh.mp3"),
+            (Self::Magic, Lang::En) => include_bytes!("../assets/voice/magic-en.mp3"),
+            (Self::Queens, Lang::Zh) => include_bytes!("../assets/voice/queens-zh.mp3"),
+            (Self::Queens, Lang::En) => include_bytes!("../assets/voice/queens-en.mp3"),
+            (Self::Graceful, Lang::Zh) => include_bytes!("../assets/voice/graceful-zh.mp3"),
+            (Self::Graceful, Lang::En) => include_bytes!("../assets/voice/graceful-en.mp3"),
         }
     }
 }
@@ -72,6 +81,10 @@ impl Voice {
         }
     }
 
+    pub fn playing(&self) -> bool {
+        self.playing.is_some()
+    }
+
     pub fn stop(&mut self) {
         if let Some(music) = self.playing.take() {
             unsafe {
@@ -94,7 +107,16 @@ mod tests {
 
     #[test]
     fn all_guides_decode_with_raylib_in_both_languages() {
-        for guide in [Guide::Measure, Guide::Ruler, Guide::Squares, Guide::Tiling, Guide::Colors] {
+        for guide in [
+            Guide::Measure,
+            Guide::Ruler,
+            Guide::Squares,
+            Guide::Tiling,
+            Guide::Colors,
+            Guide::Magic,
+            Guide::Queens,
+            Guide::Graceful,
+        ] {
             for lang in [Lang::Zh, Lang::En] {
                 let audio = guide.audio(lang);
                 unsafe {
