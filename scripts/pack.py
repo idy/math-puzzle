@@ -23,7 +23,7 @@ if not (app / package["entry"]).is_file():
     sys.exit(f"{package['entry']} is not in {app}")
 
 manifest = {"schema": 1}
-for key in ("id", "name", "names", "version", "description", "descriptions", "color", "runtime"):
+for key in ("id", "name", "names", "version", "category", "description", "descriptions", "color", "runtime"):
     if key in spec:
         manifest[key] = spec[key]
 for key in ("target", "tier", "entry"):
