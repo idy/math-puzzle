@@ -1,0 +1,7 @@
+/target
+/dist
+/save
+/shots
+.DS_Store
+.vscode/
+.idea/

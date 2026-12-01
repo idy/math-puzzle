@@ -1,0 +1,96 @@
+//! Scenes set up for screenshots and Store art: `MATHPUZZLE_SCENE` names one
+//! and the game plays scripted presses into it before the frame is saved.
+
+use crate::app::{App, Puzzle, Screen};
+use crate::input::Input;
+
+pub const SCENES: [&str; 10] = ["title", "levels", "ruler", "design", "poly", "twin", "source", "win", "cover", "icon"];
+
+fn press(app: &mut App, f: impl Fn(&mut Input)) {
+    let mut i = Input::default();
+    f(&mut i);
+    i.any = true;
+    app.update(&i, 1.0 / 60.0);
+    app.update(&Input::default(), 1.0 / 60.0);
+}
+
+fn idle(app: &mut App, seconds: f32) {
+    for _ in 0..(seconds * 60.0) as usize {
+        app.update(&Input::default(), 1.0 / 60.0);
+    }
+}
+
+fn tap(app: &mut App, s: &str) {
+    match s {
+        "a" => press(app, |i| i.a = true),
+        "l" => press(app, |i| i.left = true),
+        "r" => press(app, |i| i.right = true),
+        "u" => press(app, |i| i.up = true),
+        "d" => press(app, |i| i.down = true),
+        _ => {}
+    }
+}
+
+fn taps(app: &mut App, s: &str) {
+    for c in s.split_whitespace() {
+        tap(app, c);
+    }
+}
+
+pub fn setup(app: &mut App, scene: &str) {
+    if !SCENES.contains(&scene) {
+        eprintln!("math-puzzle: unknown scene {scene}; one of {}", SCENES.join(", "));
+    }
+    match scene {
+        "levels" => {
+            app.progress.finish("ruler", 0);
+            app.progress.finish("ruler", 1);
+            app.level_sel[0] = 2;
+            app.screen = Screen::Levels(Puzzle::Ruler);
+            idle(app, 1.0);
+        }
+        "ruler" => {
+            app.start_level(Puzzle::Ruler, 0);
+            // Measure 3 with the marks 1 and 4.
+            idle(app, 0.4);
+            taps(app, "l l l l l l r");
+            idle(app, 1.2);
+        }
+        "design" => {
+            app.start_level(Puzzle::Ruler, 4);
+            // 13 cm with 6 marks: draw 1, 6 and 9 of the ruler 0 1 6 9 11 13.
+            idle(app, 0.3);
+            taps(app, "l l l l l l l l l l l l a r r r r r a r r r a");
+            idle(app, 0.25);
+        }
+        "poly" | "twin" => {
+            app.start_level(Puzzle::Poly, 1);
+            // Grid 5×5 from (2, 2): a T, then a square.
+            taps(app, "a l a l a r d a");
+            idle(app, 1.5);
+            taps(app, "u a r a d a l a");
+            idle(app, 1.5);
+            if scene == "twin" {
+                // The T again, pointing up: a twin of the first one.
+                taps(app, "u u a r a r a u l a");
+                idle(app, 1.65);
+            } else {
+                taps(app, "l a u a u a");
+                idle(app, 0.3);
+            }
+        }
+        "source" => {
+            app.screen = Screen::Levels(Puzzle::Ruler);
+            press(app, |i| i.y = true);
+            idle(app, 0.6);
+        }
+        "win" => {
+            app.start_level(Puzzle::Ruler, 2);
+            // 6 cm with 4 marks: draw 1 and 4.
+            idle(app, 0.2);
+            taps(app, "l l l l a r r r a");
+            idle(app, 1.3);
+        }
+        _ => idle(app, 1.0),
+    }
+}

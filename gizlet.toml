@@ -1,0 +1,83 @@
+id = "io.github.idy.math-puzzle"
+name = "Math Puzzle House"
+version = "0.1.0"
+kind = "app"
+category = "game"
+subcategories = ["puzzle", "casual"]
+description = "Measure caterpillars with a ruler full of gaps and collect every shape that hand-holding squares can make: playful math puzzles for kids, each adapted from MathPuzzle.com and credited in the game."
+color = "#FFB765"
+license = "MIT"
+runtime = 1
+icon = "store/icon.png"
+cover = "store/cover.png"
+screenshots = [
+    "docs/screenshots/ruler.png",
+    "docs/screenshots/design.png",
+    "docs/screenshots/poly.png",
+    "docs/screenshots/twin.png",
+    "docs/screenshots/title.png",
+    "docs/screenshots/source.png",
+]
+
+[names]
+zh-CN = "数学谜题屋"
+
+[descriptions]
+zh-CN = "用缺了刻度的尺子量毛毛虫，收集手拉手的方砖能排出的每一种形状：给孩子的数学谜题，每道都改编自 MathPuzzle.com，并在游戏里注明出处。"
+
+[links]
+website = "https://github.com/idy/math-puzzle"
+
+[about]
+en = "store/about.en.md"
+zh-CN = "store/about.zh-CN.md"
+
+[[controls]]
+button = "dpad"
+action = "Move the caterpillar, pencil or cursor; choose"
+actions = { zh-CN = "挪动毛毛虫、铅笔或光标；选择" }
+
+[[controls]]
+button = "a"
+action = "Measure; draw or erase a mark; place a square"
+actions = { zh-CN = "量一量；画或擦刻度；放或拿方砖" }
+
+[[controls]]
+button = "b"
+action = "Back; level menu"
+actions = { zh-CN = "返回；关卡菜单" }
+
+[[controls]]
+button = "x"
+action = "Hint"
+actions = { zh-CN = "提示" }
+
+[[controls]]
+button = "y"
+action = "Where this puzzle comes from"
+actions = { zh-CN = "这道题从哪来" }
+
+[[controls]]
+button = "start"
+action = "Level menu"
+actions = { zh-CN = "关卡菜单" }
+
+[[packages]]
+target = "aarch64-unknown-linux-gnu"
+tier = "lite"
+entry = "bin/math-puzzle"
+
+[[packages]]
+target = "x86_64-pc-windows-msvc"
+tier = "full"
+entry = "bin/math-puzzle.exe"
+
+[[packages]]
+target = "aarch64-apple-darwin"
+tier = "full"
+entry = "bin/math-puzzle"
+
+[[packages]]
+target = "x86_64-apple-darwin"
+tier = "full"
+entry = "bin/math-puzzle"
