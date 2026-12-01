@@ -1,6 +1,6 @@
 id = "io.github.idy.math-puzzle"
 name = "Math Puzzle House"
-version = "0.3.0"
+version = "0.3.1"
 kind = "app"
 category = "game"
 subcategories = ["puzzle", "casual"]
@@ -18,9 +18,7 @@ screenshots = [
     "docs/screenshots/three-color.png",
     "docs/screenshots/tiles.png",
     "docs/screenshots/ruler.png",
-    "docs/screenshots/master.png",
     "docs/screenshots/poly.png",
-    "docs/screenshots/source.png",
 ]
 
 [names]
@@ -38,17 +36,17 @@ zh-CN = "store/about.zh-CN.md"
 
 [[controls]]
 button = "dpad"
-action = "Move the caterpillar, pencil or cursor; choose a number or a puzzle"
+action = "Move the cursor; choose a number or a puzzle"
 actions = { zh-CN = "挪动毛毛虫、铅笔或光标；挑选数字或谜题" }
 
 [[controls]]
 button = "a"
-action = "Confirm, measure, mark, fill a number, place a queen, or pick up and place pieces"
+action = "Confirm, measure, mark, fill, or place a queen or piece"
 actions = { zh-CN = "确认、测量、标记、填数、放皇后或拿放拼片" }
 
 [[controls]]
 button = "b"
-action = "Back, cancel a piece move or a number pick, or open the level menu"
+action = "Back, cancel a held piece or number, or open the menu"
 actions = { zh-CN = "返回、取消移动或选数，或打开关卡菜单" }
 
 [[controls]]
