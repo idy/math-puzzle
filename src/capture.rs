@@ -9,6 +9,7 @@ pub const SCENES: &[&str] = &[
     "title",
     "title-more",
     "levels",
+    "levels-graceful",
     "ruler",
     "design",
     "master",
@@ -108,6 +109,14 @@ pub fn setup(app: &mut App, scene: &str) {
             app.progress.finish("ruler", 1);
             app.level_sel[0] = 2;
             app.screen = Screen::Levels(Puzzle::Ruler);
+            idle(app, 1.0);
+        }
+        "levels-graceful" => {
+            app.progress.finish("graceful", 0);
+            app.progress.finish("graceful", 1);
+            let index = crate::app::PUZZLES.iter().position(|p| *p == Puzzle::Graceful).unwrap_or(0);
+            app.level_sel[index] = std::env::var("MATHPUZZLE_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+            app.screen = Screen::Levels(Puzzle::Graceful);
             idle(app, 1.0);
         }
         "ruler" => {

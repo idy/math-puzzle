@@ -263,10 +263,12 @@ impl App {
     }
 
     fn theme(&self) -> Theme {
-        if matches!(self.screen, Screen::Title) {
-            Theme::Play
-        } else {
-            self.current_puzzle().map_or(Theme::Play, |puzzle| puzzle.theme(self.level_sel[puzzle_index(puzzle)]))
+        match &self.screen {
+            Screen::Title => Theme::Play,
+            // A puzzle's level list keeps one look whichever level is
+            // selected: the look of its first level.
+            Screen::Levels(p) => p.theme(0),
+            _ => self.current_puzzle().map_or(Theme::Play, |puzzle| puzzle.theme(self.level_sel[puzzle_index(puzzle)])),
         }
     }
 
@@ -698,15 +700,37 @@ impl App {
             let (x, y) = (x0 + k as f32 * step, ypos(k));
             let selected = k == self.level_sel[i];
             let done = self.progress.is_done(p.id(), k);
+            let tier = p.theme(k);
             let r = if selected { 30.0 + (ctx.time * 4.0).sin() * 2.0 } else { 25.0 };
             circle(x, y + 4.0, r, fade(INK, 0.15));
-            circle(x, y, r, if done { p.color() } else { PAPER });
+            let (fill, ink) = match (done, tier) {
+                (true, _) => (p.color(), PAPER),
+                (false, Theme::Expert) => (Theme::Expert.surface(), Theme::Expert.ink()),
+                (false, _) => (PAPER, INK),
+            };
+            circle(x, y, r, fill);
+            match tier {
+                Theme::Expert => ring(x, y, r - 3.0, 2.0, fade(Theme::Expert.accent(), 0.9)),
+                Theme::Studio if !done => ring(x, y, r - 3.0, 2.0, fade(Theme::Studio.accent(), 0.6)),
+                _ => {}
+            }
             if selected {
                 ring(x, y, r + 7.0, 4.0, p.color());
             }
-            ctx.fonts.draw(&(k + 1).to_string(), x, y, 30.0, if done { PAPER } else { INK }, Align::Center);
+            ctx.fonts.draw(&(k + 1).to_string(), x, y, 30.0, ink, Align::Center);
             if done {
                 star(x + r * 0.72, y - r * 0.72, 11.0, SUN);
+            }
+            if tier != Theme::Play && (k == 0 || p.theme(k - 1) != tier) {
+                let label = ctx.t(tier.label());
+                let w = ctx.fonts.width(label, 13.0) + 14.0;
+                let (bg, fg) = if tier == Theme::Expert {
+                    (Theme::Expert.bg(), Theme::Expert.accent())
+                } else {
+                    (Theme::Studio.accent(), PAPER)
+                };
+                rounded(rect(x - w / 2.0, y + 38.0, w, 20.0), 10.0, bg);
+                ctx.fonts.draw(label, x, y + 48.0, 13.0, fg, Align::Center);
             }
         }
         let sel = self.level_sel[i];
@@ -718,12 +742,25 @@ impl App {
         p.preview(ctx, preview, sel);
         let tx = preview.x + preview.width + 18.0;
         ctx.fonts.draw(ctx.t(p.level_name(sel)), tx, card.y + 33.0, 24.0, INK, Align::Left);
+        let mut bx = tx + ctx.fonts.width(ctx.t(p.level_name(sel)), 24.0) + 10.0;
+        let tier = p.theme(sel);
+        if tier != Theme::Play {
+            let label = ctx.t(tier.label());
+            let lw = ctx.fonts.width(label, 14.0) + 16.0;
+            let (bg, fg) = if tier == Theme::Expert {
+                (Theme::Expert.bg(), Theme::Expert.accent())
+            } else {
+                (Theme::Studio.accent(), PAPER)
+            };
+            rounded(rect(bx, card.y + 22.0, lw, 22.0), 11.0, bg);
+            ctx.fonts.draw(label, bx + lw / 2.0, card.y + 33.0, 14.0, fg, Align::Center);
+            bx += lw + 6.0;
+        }
         if self.progress.is_done(p.id(), sel) {
-            let w = ctx.fonts.width(ctx.t(p.level_name(sel)), 24.0);
             let done = ctx.t(T::Done);
             let dw = ctx.fonts.width(done, 14.0) + 16.0;
-            rounded(rect(tx + w + 10.0, card.y + 22.0, dw, 22.0), 11.0, MINT);
-            ctx.fonts.draw(done, tx + w + 10.0 + dw / 2.0, card.y + 33.0, 14.0, PAPER, Align::Center);
+            rounded(rect(bx, card.y + 22.0, dw, 22.0), 11.0, MINT);
+            ctx.fonts.draw(done, bx + dw / 2.0, card.y + 33.0, 14.0, PAPER, Align::Center);
         }
         ctx.fonts.paragraph(&desc, tx, card.y + 54.0, 16.0, card.x + card.width - tx - 18.0, INK_SOFT, Align::Left);
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);

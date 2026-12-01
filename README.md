@@ -97,7 +97,7 @@ MATHPUZZLE_CAPTURE=shot.png MATHPUZZLE_SCENE=design ./target/debug/math-puzzle
 
 Scenes include `title`, `levels`, `ruler`, `design`, `master`, `poly`,
 `poly-stress`, `twin`, `tiles`, `three-color`, `source`, `color-source`,
-`win`, `title-more`, `magic`, `magic-expert`, `queens`, `queens-cover`,
+`win`, `levels-graceful`, `title-more`, `magic`, `magic-expert`, `queens`, `queens-cover`,
 `graceful`, `graceful-expert`, `cover` (1920×1080) and `icon` (1024×1024). Other screens capture at
 1280×960. `scripts/store-art.sh` regenerates every image in `store/` and
 `docs/screenshots/`.
