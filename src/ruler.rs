@@ -177,7 +177,7 @@ pub fn draw_ruler(ctx: &Ctx, len: u32, marks: &[bool], ghosts: bool) {
         let x = px(len, p as f32);
         if marks[p as usize] {
             line(x, RY, x, RY + 26.0, 3.0, INK);
-            ctx.fonts.draw(&p.to_string(), x, RY + 30.0, size, INK, Align::Center);
+            ctx.fonts.draw(&p.to_string(), x, RY + 38.0, size, INK, Align::Center);
         } else if ghosts {
             dashed(x, RY + 2.0, x, RY + 20.0, 2.0, 3.0, fade(INK_SOFT, 0.35));
         } else {
@@ -477,7 +477,7 @@ impl Scene {
                     14.0,
                     if left == 0 { fade(INK_SOFT, 0.25) } else { fade(SUN, 0.35) },
                 );
-                ctx.fonts.draw(&note, X1 + 24.0 - w / 2.0, RY - 106.0, 16.0, INK, Align::Center);
+                ctx.fonts.draw(&note, X1 + 24.0 - w / 2.0, RY - 98.0, 16.0, INK, Align::Center);
                 draw_ruler(ctx, len, &d.on, false);
                 self.draw_flashes(ctx);
                 if let Some((p, age)) = d.hint {
@@ -520,13 +520,13 @@ impl Scene {
             if done {
                 circle(x, y + 2.0, r, fade(INK, 0.12));
                 circle(x, y, r, length_color(n));
-                ctx.fonts.draw(&n.to_string(), x, y - 11.0, 20.0, PAPER, Align::Center);
+                ctx.fonts.draw(&n.to_string(), x, y, 20.0, PAPER, Align::Center);
                 circle(x + r * 0.75, y - r * 0.75, 8.0, MINT);
                 check(x + r * 0.75, y - r * 0.75, 9.0, 2.5, PAPER);
             } else {
                 circle(x, y, r, PAPER);
                 ring(x, y, r, if current { 3.5 } else { 2.0 }, if current { length_color(n) } else { LINE });
-                ctx.fonts.draw(&n.to_string(), x, y - 11.0, 20.0, if current { INK } else { INK_SOFT }, Align::Center);
+                ctx.fonts.draw(&n.to_string(), x, y, 20.0, if current { INK } else { INK_SOFT }, Align::Center);
             }
         }
     }
@@ -563,9 +563,9 @@ impl Scene {
             let cx = ((xt + xh) / 2.0).clamp(30.0 + w / 2.0, W - 30.0 - w / 2.0);
             let y = RY - 104.0 - hop * 0.5;
             panel(rect(cx - w / 2.0, y, w, 34.0), 17.0, MINT);
-            ctx.fonts.draw(&eq, cx, y + 5.0, 22.0, PAPER, Align::Center);
+            ctx.fonts.draw(&eq, cx, y + 17.0, 22.0, PAPER, Align::Center);
             if m.success.is_none() {
-                ctx.fonts.draw(ctx.t(T::Aligned), cx, y - 24.0, 17.0, MINT, Align::Center);
+                ctx.fonts.draw(ctx.t(T::Aligned), cx, y - 14.0, 17.0, MINT, Align::Center);
             }
         }
     }
@@ -585,12 +585,12 @@ impl Scene {
                     let rr = r * (0.6 + 0.4 * k);
                     circle(x, y + 2.0, rr, fade(INK, 0.12));
                     circle(x, y, rr, length_color(n));
-                    ctx.fonts.draw(&n.to_string(), x, y - size * 0.55, size, PAPER, Align::Center);
+                    ctx.fonts.draw(&n.to_string(), x, y, size, PAPER, Align::Center);
                 }
                 None => {
                     circle(x, y, r, PAPER);
                     ring(x, y, r, 2.0, LINE);
-                    ctx.fonts.draw(&n.to_string(), x, y - size * 0.55, size, INK_SOFT, Align::Center);
+                    ctx.fonts.draw(&n.to_string(), x, y, size, INK_SOFT, Align::Center);
                 }
             }
         }
@@ -616,7 +616,7 @@ impl Scene {
                 )
             };
             circle(mid, RY - 2.0 - h, 13.0, c);
-            ctx.fonts.draw(&n.to_string(), mid, RY - 2.0 - h - 9.0, 17.0, fade(PAPER, alpha), Align::Center);
+            ctx.fonts.draw(&n.to_string(), mid, RY - 2.0 - h, 17.0, fade(PAPER, alpha), Align::Center);
         }
     }
 }

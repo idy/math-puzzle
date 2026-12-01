@@ -452,15 +452,15 @@ impl Scene {
             rounded_outline(rect(r.x + 3.0, r.y + 3.0, r.width - 6.0, r.height - 6.0), 11.0, 2.0, SUN);
         }
         let count = format!("{} / {}", cells.len(), self.n);
-        ctx.fonts.draw(&count, bx + size / 2.0, by + size + 18.0, 17.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw(&count, bx + size / 2.0, by + size + 27.0, 17.0, INK_SOFT, Align::Center);
     }
 
     fn draw_album(&self, ctx: &Ctx) {
         let (ax, ay, aw, ah) = ALBUM;
         panel(rect(ax, ay, aw, ah), 18.0, PAPER);
-        ctx.fonts.draw(ctx.t(T::Album), ax + 20.0, ay + 12.0, 20.0, INK, Align::Left);
+        ctx.fonts.draw(ctx.t(T::Album), ax + 20.0, ay + 24.0, 20.0, INK, Align::Left);
         let note = format!("{}/{}", self.found(), self.album.len());
-        ctx.fonts.draw(&note, ax + aw - 20.0, ay + 14.0, 17.0, INK_SOFT, Align::Right);
+        ctx.fonts.draw(&note, ax + aw - 20.0, ay + 24.0, 17.0, INK_SOFT, Align::Right);
         let hinted = self.hint.and_then(|_| self.hinted_shape());
         for i in 0..self.album.len() {
             let r = self.slot_rect(i);
@@ -511,7 +511,7 @@ impl Scene {
                         ctx.fonts.draw(
                             "?",
                             r.x + r.width / 2.0,
-                            r.y + r.height / 2.0 - 13.0,
+                            r.y + r.height / 2.0,
                             24.0,
                             fade(INK_SOFT, 0.5),
                             Align::Center,

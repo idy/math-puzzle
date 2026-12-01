@@ -69,10 +69,10 @@ pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
         panel(rect(x, y, w, h), 22.0, CREAM);
         rounded(rect(x, y, w, 52.0), 22.0, SUN);
         rounded(rect(x, y + 30.0, w, 22.0), 0.0, SUN);
-        ctx.fonts.draw(ctx.t(T::SourceTitle), x + 26.0, y + 13.0, 24.0, INK, Align::Left);
+        ctx.fonts.draw(ctx.t(T::SourceTitle), x + 26.0, y + 26.0, 24.0, INK, Align::Left);
         let col = 330.0;
         let mut cy = y + 70.0;
-        ctx.fonts.draw(ctx.t(src.name), x + 26.0, cy, 24.0, CORAL, Align::Left);
+        ctx.fonts.draw(ctx.t(src.name), x + 26.0, cy + 14.0, 24.0, CORAL, Align::Left);
         cy += 38.0;
         cy += ctx.fonts.paragraph(ctx.t(src.by), x + 26.0, cy, 15.0, col, INK_SOFT, Align::Left) + 8.0;
         cy += ctx.fonts.paragraph(ctx.t(src.idea), x + 26.0, cy, 16.0, col, INK, Align::Left);
@@ -81,8 +81,8 @@ pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
         let qs = 150.0;
         let (qx, qy) = (x + w - 26.0 - qs - 4.0, y + 84.0);
         draw_qr(modules, qx, qy, qs);
-        ctx.fonts.draw(ctx.t(T::SourceScan), qx + qs / 2.0, qy + qs + 18.0, 17.0, INK, Align::Center);
-        ctx.fonts.paragraph(src.short, qx + qs / 2.0, qy + qs + 42.0, 13.0, qs + 30.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw(ctx.t(T::SourceScan), qx + qs / 2.0, qy + qs + 28.0, 17.0, INK, Align::Center);
+        ctx.fonts.paragraph(src.short, qx + qs / 2.0, qy + qs + 40.0, 13.0, qs + 30.0, INK_SOFT, Align::Center);
     });
     ui::hints(ctx, &[(Btn::B, ctx.t(T::HintClose))]);
 }

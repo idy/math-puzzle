@@ -168,14 +168,43 @@ fn glyphs(font: &[u8], px: i32, codepoints: &[i32]) -> Vec<GlyphInfo> {
     }
 }
 
-fn build(px: i32, latin: &[i32], cjk: &[i32]) -> Font {
-    let mut all = glyphs(LATIN, px, latin);
+/// A glyph's ink, top and bottom, in pixels below the top of its line.
+fn ink(g: &GlyphInfo) -> (f32, f32) {
+    (g.offsetY as f32, (g.offsetY + g.image.height) as f32)
+}
+
+/// The middle of `c`'s ink in `font` at `px`, in pixels below the line top.
+fn ink_middle(font: &[u8], px: i32, c: char) -> Option<f32> {
+    let probe = glyphs(font, px, &[c as i32]);
+    let middle = probe.first().filter(|g| g.image.height > 0).map(|g| {
+        let (top, bottom) = ink(g);
+        (top + bottom) / 2.0
+    });
+    for g in probe {
+        unsafe { ffi::UnloadImage(g.image) };
+    }
+    middle
+}
+
+/// The glyphs of one atlas and the visual middle of its lines, in pixels
+/// below the line top. The middle is halfway up the Latin capitals; Chinese
+/// glyphs move so that an ideograph's ink centres on the same middle.
+fn layout(px: i32, latin: &[i32], cjk: &[i32]) -> (Vec<GlyphInfo>, f32) {
     let cjk_px = (px as f32 * CJK_SCALE).round() as i32;
-    let shift = (baseline(LATIN) * px as f32 - baseline(CJK) * cjk_px as f32).round() as i32;
+    let middle = ink_middle(LATIN, px, 'H').unwrap_or(baseline(LATIN) * px as f32 * 0.6);
+    let cjk_middle = ink_middle(CJK, cjk_px, '中').unwrap_or(cjk_px as f32 * 0.5);
+    let shift = (middle - cjk_middle).round() as i32;
+    let mut all = glyphs(LATIN, px, latin);
     for mut g in glyphs(CJK, cjk_px, cjk) {
         g.offsetY += shift;
         all.push(g);
     }
+    (all, middle)
+}
+
+/// An atlas at `px` and its line middle as a fraction of the font size.
+fn build(px: i32, latin: &[i32], cjk: &[i32]) -> (Font, f32) {
+    let (all, middle) = layout(px, latin, cjk);
     unsafe {
         let size = std::mem::size_of::<GlyphInfo>() * all.len().max(1);
         let array = ffi::MemAlloc(size as u32) as *mut GlyphInfo;
@@ -185,7 +214,9 @@ fn build(px: i32, latin: &[i32], cjk: &[i32]) -> Font {
         let texture = ffi::LoadTextureFromImage(atlas);
         ffi::UnloadImage(atlas);
         ffi::SetTextureFilter(texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
-        Font { baseSize: px, glyphCount: all.len() as i32, glyphPadding: PADDING, texture, recs, glyphs: array }
+        let font =
+            Font { baseSize: px, glyphCount: all.len() as i32, glyphPadding: PADDING, texture, recs, glyphs: array };
+        (font, middle / px as f32)
     }
 }
 
@@ -250,36 +281,50 @@ pub fn wrap(s: &str, max: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
 }
 
 pub struct Fonts {
-    faces: Vec<(f32, Font)>,
+    /// Canvas size, atlas, and line middle as a fraction of the size.
+    faces: Vec<(f32, Font, f32)>,
 }
 
 impl Fonts {
     pub fn new(zoom: f32) -> Fonts {
         let set = codepoints();
         let (latin, cjk): (Vec<i32>, Vec<i32>) = set.iter().partition(|&&c| glyph_index(LATIN, c as u32) != 0);
-        let faces = SIZES.iter().map(|&px| (px, build((px * zoom).round() as i32, &latin, &cjk))).collect();
+        let faces = SIZES
+            .iter()
+            .map(|&px| {
+                let (font, middle) = build((px * zoom).round() as i32, &latin, &cjk);
+                (px, font, middle)
+            })
+            .collect();
         Fonts { faces }
     }
 
-    fn pick(&self, size: f32) -> Font {
-        self.faces.iter().find(|(px, _)| *px >= size - 0.5).or(self.faces.last()).map(|(_, f)| *f).expect("fonts")
+    fn pick(&self, size: f32) -> (Font, f32) {
+        self.faces
+            .iter()
+            .find(|(px, _, _)| *px >= size - 0.5)
+            .or(self.faces.last())
+            .map(|(_, f, m)| (*f, *m))
+            .expect("fonts")
     }
 
     pub fn width(&self, s: &str, size: f32) -> f32 {
         let text = CString::new(s).unwrap_or_default();
-        unsafe { ffi::MeasureTextEx(self.pick(size), text.as_ptr(), size, 0.0).x }
+        unsafe { ffi::MeasureTextEx(self.pick(size).0, text.as_ptr(), size, 0.0).x }
     }
 
-    /// Draws one line with its top at `y`.
-    pub fn draw(&self, s: &str, x: f32, y: f32, size: f32, color: Color, align: Align) {
+    /// Draws one line whose letters are centred vertically on `cy`: Latin
+    /// capitals and digits, and Chinese characters, are halved by it.
+    pub fn draw(&self, s: &str, x: f32, cy: f32, size: f32, color: Color, align: Align) {
         let text = CString::new(s).unwrap_or_default();
-        let font = self.pick(size);
+        let (font, middle) = self.pick(size);
         let w = unsafe { ffi::MeasureTextEx(font, text.as_ptr(), size, 0.0).x };
         let x = match align {
             Align::Left => x,
             Align::Center => x - w / 2.0,
             Align::Right => x - w,
         };
+        let y = cy - middle * size;
         unsafe { ffi::DrawTextEx(font, text.as_ptr(), Vector2 { x, y }, size, 0.0, color) };
     }
 
@@ -295,13 +340,19 @@ impl Fonts {
         wrap(s, max, |l| self.width(l, size))
     }
 
-    /// Draws wrapped text from `y` down and returns its height.
+    /// The height of one line of wrapped text.
+    pub fn lead(size: f32) -> f32 {
+        size * 1.42
+    }
+
+    /// Draws wrapped text in line boxes from `y` down, each line centred in
+    /// its box, and returns the total height of the boxes.
     #[allow(clippy::too_many_arguments)]
     pub fn paragraph(&self, s: &str, x: f32, y: f32, size: f32, max: f32, color: Color, align: Align) -> f32 {
-        let lead = size * 1.42;
+        let lead = Self::lead(size);
         let lines = self.lines(s, size, max);
         for (i, l) in lines.iter().enumerate() {
-            self.draw(l, x, y + i as f32 * lead, size, color, align);
+            self.draw(l, x, y + (i as f32 + 0.5) * lead, size, color, align);
         }
         lines.len() as f32 * lead
     }
@@ -331,6 +382,25 @@ mod tests {
             assert_ne!(glyph_index(CJK, c as u32), 0, "{c}");
         }
         assert_eq!(glyph_index(LATIN, '数' as u32), 0);
+    }
+
+    #[test]
+    fn capitals_digits_and_chinese_centre_on_the_line_middle() {
+        let probe: Vec<i32> = "HOB0368A中关闭量数".chars().map(|c| c as i32).collect();
+        let (latin, cjk): (Vec<i32>, Vec<i32>) = probe.iter().partition(|&&c| glyph_index(LATIN, c as u32) != 0);
+        for px in [15, 30, 60] {
+            let (glyphs, middle) = layout(px, &latin, &cjk);
+            assert_eq!(glyphs.len(), probe.len());
+            let tolerance = (px as f32 * 0.05).max(1.0);
+            for g in &glyphs {
+                let (top, bottom) = ink(g);
+                let c = char::from_u32(g.value as u32).unwrap_or('?');
+                assert!(
+                    ((top + bottom) / 2.0 - middle).abs() <= tolerance,
+                    "{c} at {px}px: ink {top}..{bottom}, line middle {middle}"
+                );
+            }
+        }
     }
 
     #[test]

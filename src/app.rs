@@ -341,8 +341,8 @@ impl App {
     fn draw_title(&self, ctx: &Ctx) {
         backdrop(ctx.time, CREAM, PEACH);
         let bob = (ctx.time * 2.0).sin() * 3.0;
-        ctx.fonts.draw_shadowed(ctx.t(T::AppName), W / 2.0, 30.0 + bob, 54.0, INK, fade(CORAL, 0.35), Align::Center);
-        ctx.fonts.draw(ctx.t(T::Tagline), W / 2.0, 100.0, 17.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw_shadowed(ctx.t(T::AppName), W / 2.0, 58.0 + bob, 54.0, INK, fade(CORAL, 0.35), Align::Center);
+        ctx.fonts.draw(ctx.t(T::Tagline), W / 2.0, 109.0, 17.0, INK_SOFT, Align::Center);
         let (cw, ch, gap) = (184.0, 252.0, 14.0);
         let x0 = (W - 3.0 * cw - 2.0 * gap) / 2.0;
         for i in 0..3 {
@@ -371,15 +371,15 @@ impl App {
                 Some(p) => (p.name(), if *p == Puzzle::Ruler { T::RulerBlurb } else { T::PolyBlurb }),
                 None => (T::SoonName, T::SoonBlurb),
             };
-            ctx.fonts.draw(ctx.t(name), x + cw / 2.0, y + 136.0, 22.0, INK, Align::Center);
-            ctx.fonts.paragraph(ctx.t(blurb), x + cw / 2.0, y + 168.0, 14.0, cw - 28.0, INK_SOFT, Align::Center);
+            ctx.fonts.draw(ctx.t(name), x + cw / 2.0, y + 148.0, 22.0, INK, Align::Center);
+            ctx.fonts.paragraph(ctx.t(blurb), x + cw / 2.0, y + 166.0, 14.0, cw - 28.0, INK_SOFT, Align::Center);
             if let Some(p) = PUZZLES.get(i) {
                 let done = self.progress.count(p.id());
                 let s = format!("{done}/{}", p.levels());
                 let w = ctx.fonts.width(&s, 16.0) + 34.0;
                 rounded(rect(x + cw / 2.0 - w / 2.0, y + ch - 32.0, w, 24.0), 12.0, fade(SUN, 0.3));
                 star(x + cw / 2.0 - w / 2.0 + 14.0, y + ch - 20.0, 8.0, SUN);
-                ctx.fonts.draw(&s, x + cw / 2.0 - w / 2.0 + 26.0, y + ch - 29.0, 16.0, INK, Align::Left);
+                ctx.fonts.draw(&s, x + cw / 2.0 - w / 2.0 + 26.0, y + ch - 20.0, 16.0, INK, Align::Left);
             }
         }
         let mut items = vec![(Btn::A, ctx.t(T::HintOpen))];
@@ -397,7 +397,7 @@ impl App {
         let i = puzzle_index(p);
         let note = format!("{}/{}", self.progress.count(p.id()), p.levels());
         ui::header(ctx, ctx.t(p.name()), p.color(), Some(&note));
-        ctx.fonts.draw(ctx.t(T::ChooseLevel), W / 2.0, 74.0, 20.0, INK_SOFT, Align::Center);
+        ctx.fonts.draw(ctx.t(T::ChooseLevel), W / 2.0, 86.0, 20.0, INK_SOFT, Align::Center);
         let count = p.levels();
         let step = (500.0 / count.max(2) as f32 - 1.0).min(150.0);
         let x0 = W / 2.0 - step * (count as f32 - 1.0) / 2.0;
@@ -423,7 +423,7 @@ impl App {
             if selected {
                 ring(x, y, r + 7.0, 4.0, p.color());
             }
-            ctx.fonts.draw(&(k + 1).to_string(), x, y - 15.0, 30.0, if done { PAPER } else { INK }, Align::Center);
+            ctx.fonts.draw(&(k + 1).to_string(), x, y, 30.0, if done { PAPER } else { INK }, Align::Center);
             if done {
                 star(x + r * 0.72, y - r * 0.72, 11.0, SUN);
             }
@@ -442,15 +442,15 @@ impl App {
             Puzzle::Poly => level_preview_poly(ctx, preview, sel),
         }
         let tx = preview.x + preview.width + 18.0;
-        ctx.fonts.draw(ctx.t(p.level_name(sel)), tx, card.y + 18.0, 24.0, INK, Align::Left);
+        ctx.fonts.draw(ctx.t(p.level_name(sel)), tx, card.y + 33.0, 24.0, INK, Align::Left);
         if self.progress.is_done(p.id(), sel) {
             let w = ctx.fonts.width(ctx.t(p.level_name(sel)), 24.0);
             let done = ctx.t(T::Done);
             let dw = ctx.fonts.width(done, 14.0) + 16.0;
             rounded(rect(tx + w + 10.0, card.y + 22.0, dw, 22.0), 11.0, MINT);
-            ctx.fonts.draw(done, tx + w + 10.0 + dw / 2.0, card.y + 25.0, 14.0, PAPER, Align::Center);
+            ctx.fonts.draw(done, tx + w + 10.0 + dw / 2.0, card.y + 33.0, 14.0, PAPER, Align::Center);
         }
-        ctx.fonts.paragraph(&desc, tx, card.y + 58.0, 16.0, card.x + card.width - tx - 18.0, INK_SOFT, Align::Left);
+        ctx.fonts.paragraph(&desc, tx, card.y + 54.0, 16.0, card.x + card.width - tx - 18.0, INK_SOFT, Align::Left);
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
     }
 
@@ -459,12 +459,12 @@ impl App {
         let k = ease_out_back((age / 0.25).min(1.0));
         with_transform(W / 2.0, H / 2.0, 0.0, k, k, || {
             panel(rect(-150.0, -130.0, 300.0, 250.0), 22.0, CREAM);
-            ctx.fonts.draw(ctx.t(T::Paused), 0.0, -112.0, 30.0, INK, Align::Center);
+            ctx.fonts.draw(ctx.t(T::Paused), 0.0, -92.0, 30.0, INK, Align::Center);
             for (i, t) in [T::KeepPlaying, T::StartOver, T::BackToLevels].iter().enumerate() {
                 let y = -50.0 + i as f32 * 54.0;
                 let on = i == sel;
                 rounded(rect(-120.0, y, 240.0, 44.0), 22.0, if on { CORAL } else { PAPER });
-                ctx.fonts.draw(ctx.t(*t), 0.0, y + 10.0, 22.0, if on { PAPER } else { INK }, Align::Center);
+                ctx.fonts.draw(ctx.t(*t), 0.0, y + 22.0, 22.0, if on { PAPER } else { INK }, Align::Center);
             }
         });
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintChoose)), (Btn::B, ctx.t(T::HintBack))]);
@@ -482,7 +482,7 @@ impl App {
                 star(*dx, y + 4.0, r, fade(INK, 0.15));
                 star(*dx, y, r, SUN);
             }
-            ctx.fonts.draw_shadowed(ctx.t(T::Brilliant), 0.0, -58.0, 40.0, CORAL, fade(INK, 0.15), Align::Center);
+            ctx.fonts.draw_shadowed(ctx.t(T::Brilliant), 0.0, -36.0, 40.0, CORAL, fade(INK, 0.15), Align::Center);
             ctx.fonts.paragraph(text, 0.0, 0.0, 18.0, 400.0, INK, Align::Center);
             let hop = (ctx.time * 7.0).sin().abs() * 12.0;
             let sway = (ctx.time * 3.5).sin() * 30.0;
@@ -508,7 +508,7 @@ fn card_ruler(ctx: &Ctx, r: raylib_sys::Rectangle) {
         let x = x0 + *p as f32 * unit;
         line(x, y, x, y + 12.0, 2.5, INK);
         let _ = i;
-        ctx.fonts.draw(&p.to_string(), x, y + 12.0, 13.0, INK, Align::Center);
+        ctx.fonts.draw(&p.to_string(), x, y + 20.0, 13.0, INK, Align::Center);
     }
     for p in [2, 3, 5] {
         let x = x0 + p as f32 * unit;
@@ -530,7 +530,7 @@ fn card_soon(ctx: &Ctx, r: raylib_sys::Rectangle) {
     rounded(r, 14.0, fade(LINE, 0.5));
     rounded_outline(rect(r.x + 8.0, r.y + 8.0, r.width - 16.0, r.height - 16.0), 10.0, 2.0, fade(INK_SOFT, 0.3));
     let bob = (ctx.time * 3.0).sin() * 4.0;
-    ctx.fonts.draw("?", r.x + r.width / 2.0, r.y + 22.0 + bob, 54.0, fade(INK_SOFT, 0.6), Align::Center);
+    ctx.fonts.draw("?", r.x + r.width / 2.0, r.y + r.height / 2.0 + bob, 54.0, fade(INK_SOFT, 0.6), Align::Center);
 }
 
 fn level_preview_ruler(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
@@ -547,7 +547,7 @@ fn level_preview_ruler(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
         let x = x0 + p as f32 * unit;
         if marks.contains(&p) {
             line(x, y, x, y + 12.0, 2.5, INK);
-            ctx.fonts.draw(&p.to_string(), x, y + 11.0, 13.0, INK, Align::Center);
+            ctx.fonts.draw(&p.to_string(), x, y + 19.0, 13.0, INK, Align::Center);
         } else {
             circle(x, y + 6.0, 1.5, fade(INK_SOFT, 0.5));
         }
@@ -566,7 +566,7 @@ fn level_preview_ruler(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
             )
         }
         ruler::Kind::Design { marks } => {
-            ctx.fonts.draw(&format!("{} cm", l.len), r.x + r.width / 2.0, r.y + 14.0, 20.0, INK, Align::Center);
+            ctx.fonts.draw(&format!("{} cm", l.len), r.x + r.width / 2.0, r.y + 25.0, 20.0, INK, Align::Center);
             for k in 0..marks - 2 {
                 let x = r.x + r.width / 2.0 + (k as f32 - (marks - 3) as f32 / 2.0) * 16.0;
                 rounded(rect(x - 4.0, r.y + 44.0, 8.0, 22.0), 2.0, SKY);
@@ -598,7 +598,7 @@ fn level_preview_poly(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
         let cy = r.y + 6.0 + rh * (row as f32 + 0.5);
         poly::shape_centred(sh, cx, cy, s, fade(FRIENDS[i % FRIENDS.len()], 0.3), ctx.time, false);
     }
-    ctx.fonts.draw(&format!("× {}", l.n), r.x + r.width - 10.0, r.y + r.height - 26.0, 17.0, INK_SOFT, Align::Right);
+    ctx.fonts.draw(&format!("× {}", l.n), r.x + r.width - 10.0, r.y + r.height - 16.0, 17.0, INK_SOFT, Align::Right);
 }
 
 /// The Store cover: key art across a 16:9 canvas `vw` wide and 480 tall.
@@ -615,8 +615,8 @@ pub fn draw_cover(ctx: &Ctx, vw: f32) {
         }
     }
     let cx = vw / 2.0;
-    ctx.fonts.draw_shadowed(tr(Lang::Zh, T::AppName), cx, 40.0, 54.0, INK, fade(CORAL, 0.35), Align::Center);
-    ctx.fonts.draw(tr(Lang::En, T::AppName), cx, 108.0, 24.0, INK_SOFT, Align::Center);
+    ctx.fonts.draw_shadowed(tr(Lang::Zh, T::AppName), cx, 68.0, 54.0, INK, fade(CORAL, 0.35), Align::Center);
+    ctx.fonts.draw(tr(Lang::En, T::AppName), cx, 121.0, 24.0, INK_SOFT, Align::Center);
     let (x0, x1, y) = (cx - 300.0, cx + 160.0, 360.0);
     panel(rect(x0 - 22.0, y, x1 - x0 + 44.0, 62.0), 14.0, WOOD);
     rounded(rect(x0 - 22.0, y + 46.0, x1 - x0 + 44.0, 16.0), 8.0, fade(WOOD_DARK, 0.45));
@@ -625,7 +625,7 @@ pub fn draw_cover(ctx: &Ctx, vw: f32) {
         let x = x0 + p as f32 * unit;
         if [0, 1, 4, 6].contains(&p) {
             line(x, y, x, y + 26.0, 3.5, INK);
-            ctx.fonts.draw(&p.to_string(), x, y + 28.0, 20.0, INK, Align::Center);
+            ctx.fonts.draw(&p.to_string(), x, y + 37.0, 20.0, INK, Align::Center);
         } else {
             dashed(x, y + 2.0, x, y + 20.0, 2.0, 3.0, fade(INK_SOFT, 0.35));
         }
@@ -633,7 +633,7 @@ pub fn draw_cover(ctx: &Ctx, vw: f32) {
     ruler::caterpillar(x0 + unit, x0 + 4.0 * unit, y - 2.0, 0.35, MINT, 1.0, 0.0);
     let (eq_x, eq_y) = (x0 + 2.5 * unit, y - 110.0);
     panel(rect(eq_x - 70.0, eq_y, 140.0, 40.0), 20.0, MINT);
-    ctx.fonts.draw("4 - 1 = 3", eq_x, eq_y + 7.0, 24.0, PAPER, Align::Center);
+    ctx.fonts.draw("4 - 1 = 3", eq_x, eq_y + 20.0, 24.0, PAPER, Align::Center);
     let s = 34.0;
     poly::shape(&[(0, 0), (1, 0), (2, 0), (1, 1)], cx + 190.0, 160.0, s, CORAL, 1.3, true);
     poly::shape(&[(0, 0), (0, 1), (0, 2), (1, 2)], cx + 330.0, 200.0, s, SKY, 2.1, true);
