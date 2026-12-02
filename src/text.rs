@@ -1,25 +1,13 @@
-//! Text drawing. Latin letters and digits come from Varela Round, everything
-//! else (Chinese, full-width punctuation) from ZCOOL KuaiLe; each character
-//! goes to the first face whose `cmap` has it. Atlases are rasterized at a
-//! few sizes times the screen zoom, so text stays sharp on a big window.
+//! UI text in game-canvas coordinates and the two hand-lettered title faces.
 
-use crate::i18n::{self, Lang};
-use raylib_sys::{self as ffi, Color, Font, GlyphInfo, Rectangle, Vector2};
-use std::collections::BTreeSet;
-use std::ffi::CString;
+use crate::i18n::{self, tr, Lang, T};
+use raylib_sys::{self as ffi, Color, Font, Vector2};
+use rayui::paint::Painter;
+use rayui::platform::fonts::{Fonts as UiFonts, Weight};
+use std::{cell::RefCell, ffi::CString};
 
-pub const LATIN: &[u8] = include_bytes!("../assets/fonts/VarelaRound-Regular.ttf");
-pub const CJK: &[u8] = include_bytes!("../assets/fonts/ZCOOLKuaiLe-Regular.ttf");
-
-/// Font sizes in canvas pixels that get their own atlas.
-const SIZES: [f32; 8] = [13.0, 15.0, 17.0, 20.0, 24.0, 30.0, 40.0, 54.0];
-const PADDING: i32 = 2;
-/// ZCOOL KuaiLe draws a little small next to Varela Round.
-const CJK_SCALE: f32 = 1.08;
-
-/// Characters drawn outside the string table: digits, operators, the list
-/// separators and the arrows on buttons.
-const EXTRA: &str = "0123456789+-=×/·、，。！？…：（）《》“”";
+const LATIN: &[u8] = include_bytes!("../assets/fonts/VarelaRound-Regular.ttf");
+const CJK: &[u8] = include_bytes!("../assets/fonts/ZCOOLKuaiLe-Regular.ttf");
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Align {
@@ -28,390 +16,205 @@ pub enum Align {
     Right,
 }
 
-fn u16_at(d: &[u8], o: usize) -> Option<u16> {
-    d.get(o..o + 2).map(|b| u16::from_be_bytes([b[0], b[1]]))
+struct TitleFace {
+    font: Font,
+    middle: f32,
+    scale: f32,
 }
 
-fn u32_at(d: &[u8], o: usize) -> Option<u32> {
-    d.get(o..o + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
-}
-
-fn table(font: &[u8], tag: &[u8; 4]) -> Option<usize> {
-    let tables = u16_at(font, 4)? as usize;
-    (0..tables).find_map(|i| {
-        let entry = 12 + i * 16;
-        (font.get(entry..entry + 4)? == tag).then(|| u32_at(font, entry + 8).map(|o| o as usize)).flatten()
-    })
-}
-
-/// The glyph index for `c` from the font's Unicode `cmap` subtable (format 4
-/// or 12), 0 when the font has no glyph for it.
-pub fn glyph_index(font: &[u8], c: u32) -> u32 {
-    let Some(cmap) = table(font, b"cmap") else { return 0 };
-    let count = u16_at(font, cmap + 2).unwrap_or(0) as usize;
-    let mut best: Option<usize> = None;
-    for i in 0..count {
-        let rec = cmap + 4 + i * 8;
-        let (Some(platform), Some(encoding), Some(offset)) =
-            (u16_at(font, rec), u16_at(font, rec + 2), u32_at(font, rec + 4))
-        else {
-            continue;
+impl TitleFace {
+    fn new(lang: Lang, zoom: f32) -> Self {
+        let (bytes, probe, scale) = match lang {
+            Lang::En => (LATIN, 'H', 1.0),
+            Lang::Zh => (CJK, '中', 1.08),
         };
-        let sub = cmap + offset as usize;
-        let format = u16_at(font, sub).unwrap_or(0);
-        let unicode = platform == 0 || (platform == 3 && (encoding == 1 || encoding == 10));
-        if unicode && format == 12 {
-            best = Some(sub);
-            break;
+        let chars: std::collections::BTreeSet<_> = tr(lang, T::AppName).chars().chain([probe]).collect();
+        let points: Vec<_> = chars.into_iter().map(|c| c as i32).collect();
+        let pixels = (54.0 * zoom * scale).round() as i32;
+        unsafe {
+            let font = ffi::LoadFontFromMemory(
+                c".ttf".as_ptr(),
+                bytes.as_ptr(),
+                bytes.len() as i32,
+                pixels,
+                points.as_ptr(),
+                points.len() as i32,
+            );
+            ffi::SetTextureFilter(font.texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
+            let glyph = ffi::GetGlyphInfo(font, probe as i32);
+            let height = ffi::GetGlyphAtlasRec(font, probe as i32).height;
+            Self { font, middle: (glyph.offsetY as f32 + height / 2.0) / pixels as f32, scale }
         }
-        if unicode && format == 4 && best.is_none() {
-            best = Some(sub);
-        }
-    }
-    let Some(sub) = best else { return 0 };
-    match u16_at(font, sub) {
-        Some(12) => {
-            let groups = u32_at(font, sub + 12).unwrap_or(0) as usize;
-            for g in 0..groups {
-                let at = sub + 16 + g * 12;
-                let (start, end, first) = (
-                    u32_at(font, at).unwrap_or(1),
-                    u32_at(font, at + 4).unwrap_or(0),
-                    u32_at(font, at + 8).unwrap_or(0),
-                );
-                if (start..=end).contains(&c) {
-                    return first + (c - start);
-                }
-            }
-            0
-        }
-        Some(4) => {
-            if c > 0xFFFF {
-                return 0;
-            }
-            let segs = u16_at(font, sub + 6).unwrap_or(0) as usize / 2;
-            let ends = sub + 14;
-            let starts = ends + segs * 2 + 2;
-            let deltas = starts + segs * 2;
-            let ranges = deltas + segs * 2;
-            for s in 0..segs {
-                let end = u16_at(font, ends + s * 2).unwrap_or(0) as u32;
-                if c > end {
-                    continue;
-                }
-                let start = u16_at(font, starts + s * 2).unwrap_or(0) as u32;
-                if c < start {
-                    return 0;
-                }
-                let delta = u16_at(font, deltas + s * 2).unwrap_or(0) as u32;
-                let range = u16_at(font, ranges + s * 2).unwrap_or(0) as usize;
-                if range == 0 {
-                    return (c + delta) & 0xFFFF;
-                }
-                let at = ranges + s * 2 + range + (c - start) as usize * 2;
-                let g = u16_at(font, at).unwrap_or(0) as u32;
-                return if g == 0 { 0 } else { (g + delta) & 0xFFFF };
-            }
-            0
-        }
-        _ => 0,
     }
 }
 
-/// The baseline as a fraction of the pixel height raylib scales a face to,
-/// from the `hhea` table: ascender / (ascender - descender).
-fn baseline(font: &[u8]) -> f32 {
-    if let Some(hhea) = table(font, b"hhea") {
-        let ascender = u16_at(font, hhea + 4).unwrap_or(0) as i16 as f32;
-        let descender = u16_at(font, hhea + 6).unwrap_or(0) as i16 as f32;
-        if ascender - descender > 0.0 {
-            return ascender / (ascender - descender);
-        }
-    }
-    0.8
-}
-
-/// Every character the game can draw, in either language.
-pub fn codepoints() -> BTreeSet<i32> {
-    let mut set: BTreeSet<i32> = (32..127).collect();
-    for &t in i18n::ALL {
-        for lang in [Lang::Zh, Lang::En] {
-            set.extend(i18n::tr(lang, t).chars().map(|c| c as i32));
-        }
-    }
-    set.extend(EXTRA.chars().map(|c| c as i32));
-    set
-}
-
-fn glyphs(font: &[u8], px: i32, codepoints: &[i32]) -> Vec<GlyphInfo> {
-    if codepoints.is_empty() {
-        return Vec::new();
-    }
-    let mut count = 0;
-    unsafe {
-        let ptr = ffi::LoadFontData(
-            font.as_ptr(),
-            font.len() as i32,
-            px,
-            codepoints.as_ptr(),
-            codepoints.len() as i32,
-            ffi::FontType::FONT_DEFAULT as i32,
-            &mut count,
-        );
-        if ptr.is_null() {
-            return Vec::new();
-        }
-        let out = std::slice::from_raw_parts(ptr, count.max(0) as usize).to_vec();
-        // The glyph images now belong to `out`; only the array is freed.
-        ffi::MemFree(ptr.cast());
-        out
+impl Drop for TitleFace {
+    fn drop(&mut self) {
+        unsafe { ffi::UnloadFont(self.font) };
     }
 }
 
-/// A glyph's ink, top and bottom, in pixels below the top of its line.
-fn ink(g: &GlyphInfo) -> (f32, f32) {
-    (g.offsetY as f32, (g.offsetY + g.image.height) as f32)
-}
-
-/// The middle of `c`'s ink in `font` at `px`, in pixels below the line top.
-fn ink_middle(font: &[u8], px: i32, c: char) -> Option<f32> {
-    let probe = glyphs(font, px, &[c as i32]);
-    let middle = probe.first().filter(|g| g.image.height > 0).map(|g| {
-        let (top, bottom) = ink(g);
-        (top + bottom) / 2.0
-    });
-    for g in probe {
-        unsafe { ffi::UnloadImage(g.image) };
-    }
-    middle
-}
-
-/// The glyphs of one atlas and the visual middle of its lines, in pixels
-/// below the line top. The middle is halfway up the Latin capitals; Chinese
-/// glyphs move so that an ideograph's ink centres on the same middle.
-fn layout(px: i32, latin: &[i32], cjk: &[i32]) -> (Vec<GlyphInfo>, f32) {
-    let cjk_px = (px as f32 * CJK_SCALE).round() as i32;
-    let middle = ink_middle(LATIN, px, 'H').unwrap_or(baseline(LATIN) * px as f32 * 0.6);
-    let cjk_middle = ink_middle(CJK, cjk_px, '中').unwrap_or(cjk_px as f32 * 0.5);
-    let shift = (middle - cjk_middle).round() as i32;
-    let mut all = glyphs(LATIN, px, latin);
-    for mut g in glyphs(CJK, cjk_px, cjk) {
-        g.offsetY += shift;
-        all.push(g);
-    }
-    (all, middle)
-}
-
-/// An atlas at `px` and its line middle as a fraction of the font size.
-fn build(px: i32, latin: &[i32], cjk: &[i32]) -> (Font, f32) {
-    let (all, middle) = layout(px, latin, cjk);
-    unsafe {
-        let size = std::mem::size_of::<GlyphInfo>() * all.len().max(1);
-        let array = ffi::MemAlloc(size as u32) as *mut GlyphInfo;
-        std::ptr::copy_nonoverlapping(all.as_ptr(), array, all.len());
-        let mut recs: *mut Rectangle = std::ptr::null_mut();
-        let atlas = ffi::GenImageFontAtlas(array, &mut recs, all.len() as i32, px, PADDING, 0);
-        let texture = ffi::LoadTextureFromImage(atlas);
-        ffi::UnloadImage(atlas);
-        ffi::SetTextureFilter(texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
-        let font =
-            Font { baseSize: px, glyphCount: all.len() as i32, glyphPadding: PADDING, texture, recs, glyphs: array };
-        (font, middle / px as f32)
-    }
-}
-
-/// Splits text into the pieces a line may break between: each Chinese
-/// character on its own (with closing punctuation kept on it), each Latin
-/// word with its trailing spaces.
-pub fn tokens(s: &str) -> Vec<String> {
-    const NO_START: &str = "，。！？、；：）》”…%";
-    let mut out: Vec<String> = Vec::new();
-    let mut word = String::new();
-    for c in s.chars() {
-        let wide = c as u32 >= 0x2E80;
-        if NO_START.contains(c) {
-            if !word.is_empty() {
-                word.push(c);
-            } else if let Some(last) = out.last_mut() {
-                last.push(c);
-            } else {
-                word.push(c);
-            }
-            continue;
-        }
-        if wide {
-            if !word.is_empty() {
-                out.push(std::mem::take(&mut word));
-            }
-            word.push(c);
-            out.push(std::mem::take(&mut word));
-        } else if c == ' ' {
-            word.push(c);
-            out.push(std::mem::take(&mut word));
-        } else {
-            if word.ends_with(' ') {
-                out.push(std::mem::take(&mut word));
-            }
-            word.push(c);
-        }
-    }
-    if !word.is_empty() {
-        out.push(word);
-    }
-    out
-}
-
-/// Lines of at most `max` wide, measured by `width`.
-pub fn wrap(s: &str, max: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
-    let mut lines = Vec::new();
-    for para in s.split('\n') {
-        let mut line = String::new();
-        for tok in tokens(para) {
-            let candidate = format!("{line}{tok}");
-            if !line.is_empty() && width(candidate.trim_end()) > max {
-                lines.push(line.trim_end().to_string());
-                line = tok.trim_start().to_string();
-            } else {
-                line = candidate;
-            }
-        }
-        lines.push(line.trim_end().to_string());
-    }
-    lines
+fn labels(lang: Lang) -> impl Iterator<Item = &'static str> {
+    i18n::ALL.iter().map(move |&label| tr(lang, label)).chain(["×·"])
 }
 
 pub struct Fonts {
-    /// Canvas size, atlas, and line middle as a fraction of the size.
-    faces: Vec<(f32, Font, f32)>,
+    painter: RefCell<Painter>,
+    english_title: TitleFace,
+    chinese_title: TitleFace,
 }
 
 impl Fonts {
-    pub fn new(zoom: f32) -> Fonts {
-        let set = codepoints();
-        let (latin, cjk): (Vec<i32>, Vec<i32>) = set.iter().partition(|&&c| glyph_index(LATIN, c as u32) != 0);
-        let faces = SIZES
-            .iter()
-            .map(|&px| {
-                let (font, middle) = build((px * zoom).round() as i32, &latin, &cjk);
-                (px, font, middle)
-            })
-            .collect();
-        Fonts { faces }
+    pub fn new(lang: Lang, zoom: f32) -> Self {
+        let mut painter = Painter::new(UiFonts::new(labels(lang)), rayui::theme::Theme::light());
+        painter.scale = 1.0;
+        painter.dpi = zoom;
+        Self {
+            painter: RefCell::new(painter),
+            english_title: TitleFace::new(Lang::En, zoom),
+            chinese_title: TitleFace::new(Lang::Zh, zoom),
+        }
     }
 
-    fn pick(&self, size: f32) -> (Font, f32) {
-        self.faces
-            .iter()
-            .find(|(px, _, _)| *px >= size - 0.5)
-            .or(self.faces.last())
-            .map(|(_, f, m)| (*f, *m))
-            .expect("fonts")
+    pub fn begin_frame(&mut self, zoom: f32) {
+        let painter = self.painter.get_mut();
+        if painter.dpi != zoom {
+            painter.resize();
+            painter.scale = 1.0;
+            painter.dpi = zoom;
+        }
+        painter.begin_frame();
     }
 
-    pub fn width(&self, s: &str, size: f32) -> f32 {
-        let text = CString::new(s).unwrap_or_default();
-        unsafe { ffi::MeasureTextEx(self.pick(size).0, text.as_ptr(), size, 0.0).x }
+    pub fn title(&self, lang: Lang, x: f32, cy: f32, size: f32, color: Color, shadow: Option<Color>) {
+        let face = if lang == Lang::Zh { &self.chinese_title } else { &self.english_title };
+        let text = CString::new(tr(lang, T::AppName)).unwrap();
+        let size = size * face.scale;
+        unsafe {
+            let width = ffi::MeasureTextEx(face.font, text.as_ptr(), size, 0.0).x;
+            let pos = Vector2 { x: x - width / 2.0, y: cy - face.middle * size };
+            if let Some(shadow) = shadow {
+                let offset = Vector2 { x: pos.x, y: pos.y + (size / face.scale / 14.0).max(1.5) };
+                ffi::DrawTextEx(face.font, text.as_ptr(), offset, size, 0.0, shadow);
+            }
+            ffi::DrawTextEx(face.font, text.as_ptr(), pos, size, 0.0, color);
+        }
     }
 
-    /// Draws one line whose letters are centred vertically on `cy`: Latin
-    /// capitals and digits, and Chinese characters, are halved by it.
-    pub fn draw(&self, s: &str, x: f32, cy: f32, size: f32, color: Color, align: Align) {
-        let text = CString::new(s).unwrap_or_default();
-        let (font, middle) = self.pick(size);
-        let w = unsafe { ffi::MeasureTextEx(font, text.as_ptr(), size, 0.0).x };
-        let x = match align {
-            Align::Left => x,
-            Align::Center => x - w / 2.0,
-            Align::Right => x - w,
+    fn weight(size: f32) -> Weight {
+        if size >= 24.0 {
+            Weight::Bold
+        } else {
+            Weight::Regular
+        }
+    }
+
+    pub fn width(&self, text: &str, size: f32) -> f32 {
+        self.painter.borrow_mut().measure(text, size, Self::weight(size))
+    }
+
+    pub fn draw(&self, text: &str, x: f32, cy: f32, size: f32, color: Color, align: Align) {
+        let mut painter = self.painter.borrow_mut();
+        let weight = Self::weight(size);
+        match align {
+            Align::Left => painter.text_mid(text, x, cy, size, weight, color),
+            Align::Center => painter.text_center(text, x, cy, size, weight, color),
+            Align::Right => painter.text_right(text, x, cy, size, weight, color),
         };
-        let y = cy - middle * size;
-        unsafe { ffi::DrawTextEx(font, text.as_ptr(), Vector2 { x, y }, size, 0.0, color) };
     }
 
-    /// Draws a line with a soft offset shadow, for titles.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw_shadowed(&self, s: &str, x: f32, y: f32, size: f32, color: Color, shadow: Color, align: Align) {
-        let off = (size / 14.0).max(1.5);
-        self.draw(s, x, y + off, size, shadow, align);
-        self.draw(s, x, y, size, color, align);
+    pub fn draw_shadowed(&self, text: &str, x: f32, y: f32, size: f32, color: Color, shadow: Color, align: Align) {
+        self.draw(text, x, y + (size / 14.0).max(1.5), size, shadow, align);
+        self.draw(text, x, y, size, color, align);
     }
 
-    pub fn lines(&self, s: &str, size: f32, max: f32) -> Vec<String> {
-        wrap(s, max, |l| self.width(l, size))
+    pub fn lines(&self, text: &str, size: f32, max: f32) -> Vec<String> {
+        wrap(text, max, |line| self.width(line, size))
     }
 
-    /// The height of one line of wrapped text.
     pub fn lead(size: f32) -> f32 {
         size * 1.42
     }
 
-    /// Draws wrapped text in line boxes from `y` down, each line centred in
-    /// its box, and returns the total height of the boxes.
     #[allow(clippy::too_many_arguments)]
-    pub fn paragraph(&self, s: &str, x: f32, y: f32, size: f32, max: f32, color: Color, align: Align) -> f32 {
+    pub fn paragraph(&self, text: &str, x: f32, y: f32, size: f32, max: f32, color: Color, align: Align) -> f32 {
         let lead = Self::lead(size);
-        let lines = self.lines(s, size, max);
-        for (i, l) in lines.iter().enumerate() {
-            self.draw(l, x, y + (i as f32 + 0.5) * lead, size, color, align);
+        let lines = self.lines(text, size, max);
+        for (index, line) in lines.iter().enumerate() {
+            self.draw(line, x, y + (index as f32 + 0.5) * lead, size, color, align);
         }
         lines.len() as f32 * lead
     }
 }
 
+fn wrap(text: &str, max: f32, width: impl Fn(&str) -> f32) -> Vec<String> {
+    let mut lines = Vec::new();
+    for paragraph in text.split('\n') {
+        let mut line = String::new();
+        let mut chars = paragraph.chars().peekable();
+        while let Some(first) = chars.next() {
+            let mut token = String::from(first);
+            if first < '\u{2e80}' && first != ' ' {
+                while let Some(next) = chars.next_if(|&c| c < '\u{2e80}' && c != ' ') {
+                    token.push(next);
+                }
+            }
+            while let Some(next) = chars.next_if(|&c| "，。！？、；：）》”…%".contains(c)) {
+                token.push(next);
+            }
+            let candidate = format!("{line}{token}");
+            if !line.is_empty() && width(candidate.trim_end()) > max {
+                lines.push(line.trim_end().into());
+                line = token.trim_start().into();
+            } else {
+                line = candidate;
+            }
+        }
+        lines.push(line.trim_end().into());
+    }
+    lines
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::{fs, path::Path, process::Command};
+    use ttf_parser::Face;
 
     #[test]
-    fn every_character_has_a_glyph_in_some_face() {
-        let missing: String = codepoints()
-            .into_iter()
-            .filter(|&c| c != ' ' as i32)
-            .filter(|&c| glyph_index(LATIN, c as u32) == 0 && glyph_index(CJK, c as u32) == 0)
-            .filter_map(|c| char::from_u32(c as u32))
-            .collect();
-        assert!(missing.is_empty(), "no glyph for: {missing}");
-    }
-
-    #[test]
-    fn latin_face_covers_ascii_and_cjk_face_covers_chinese() {
-        for c in ['A', 'z', '0', '9', '?'] {
-            assert_ne!(glyph_index(LATIN, c as u32), 0, "{c}");
+    fn title_and_shared_faces_cover_the_game() {
+        for (lang, bytes) in [(Lang::En, LATIN), (Lang::Zh, CJK)] {
+            let face = Face::parse(bytes, 0).unwrap();
+            assert!(tr(lang, T::AppName).chars().all(|glyph| face.glyph_index(glyph).is_some()));
         }
-        for c in ['数', '学', '毛', '虫', '，'] {
-            assert_ne!(glyph_index(CJK, c as u32), 0, "{c}");
-        }
-        assert_eq!(glyph_index(LATIN, '数' as u32), 0);
-    }
-
-    #[test]
-    fn capitals_digits_and_chinese_centre_on_the_line_middle() {
-        let probe: Vec<i32> = "HOB0368A中关闭量数".chars().map(|c| c as i32).collect();
-        let (latin, cjk): (Vec<i32>, Vec<i32>) = probe.iter().partition(|&&c| glyph_index(LATIN, c as u32) != 0);
-        for px in [15, 30, 60] {
-            let (glyphs, middle) = layout(px, &latin, &cjk);
-            assert_eq!(glyphs.len(), probe.len());
-            let tolerance = (px as f32 * 0.05).max(1.0);
-            for g in &glyphs {
-                let (top, bottom) = ink(g);
-                let c = char::from_u32(g.value as u32).unwrap_or('?');
-                assert!(
-                    ((top + bottom) / 2.0 - middle).abs() <= tolerance,
-                    "{c} at {px}px: ink {top}..{bottom}, line middle {middle}"
-                );
+        let output = Command::new(env!("CARGO"))
+            .args(["metadata", "--format-version=1", "--locked", "--filter-platform", env!("MATHPUZZLE_BUILD_TARGET")])
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        let rayui = metadata["packages"].as_array().unwrap().iter().find(|pkg| pkg["name"] == "rayui").unwrap();
+        let fonts = Path::new(rayui["manifest_path"].as_str().unwrap()).parent().unwrap().join("fonts");
+        let droid = fs::read(fonts.join("DroidSansFallbackFull.ttf")).unwrap();
+        let cjk = Face::parse(&droid, 0).unwrap();
+        for name in ["Inter-Regular.ttf", "Inter-SemiBold.ttf"] {
+            let bytes = fs::read(fonts.join(name)).unwrap();
+            let latin = Face::parse(&bytes, 0).unwrap();
+            for glyph in labels(Lang::Zh).chain(labels(Lang::En)).flat_map(str::chars).chain(' '..='~') {
+                let face = if glyph < '\u{2e80}' { &latin } else { &cjk };
+                assert!(glyph.is_control() || face.glyph_index(glyph).is_some(), "{name}: {glyph}");
             }
         }
     }
 
     #[test]
     fn chinese_wraps_by_character_and_keeps_punctuation_attached() {
-        let lines = wrap("一二三四，五六", 4.0, |l| l.chars().count() as f32);
-        assert_eq!(lines, vec!["一二三", "四，五六"]);
+        assert_eq!(wrap("一二三四，五六", 4.0, |line| line.chars().count() as f32), ["一二三", "四，五六"]);
     }
 
     #[test]
     fn latin_wraps_by_word() {
-        let lines = wrap("make every length count", 12.0, |l| l.len() as f32);
-        assert_eq!(lines, vec!["make every", "length count"]);
+        assert_eq!(wrap("make every length count", 12.0, |line| line.len() as f32), ["make every", "length count"]);
     }
 }

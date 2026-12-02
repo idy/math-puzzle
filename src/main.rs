@@ -140,9 +140,9 @@ fn main() {
         _ => (gfx::W, gfx::H),
     };
     let zoom = view(canvas_w, canvas_h).1.max(1.0);
-    let fonts = text::Fonts::new(zoom);
     let mut controls = input::Controls::new();
     let lang = i18n::Lang::from_env();
+    let mut fonts = text::Fonts::new(lang, zoom);
     let scripted = capture.is_some() || profile_frames.is_some();
     let progress = if scripted { save::Progress::memory() } else { save::Progress::from_env() };
     let sounds = audio.then(|| sound::Sounds::new(true));
@@ -169,6 +169,7 @@ fn main() {
             app.update(&controls.input(), dt);
         }
         let (offset, k) = view(canvas_w, canvas_h);
+        fonts.begin_frame(k);
         unsafe {
             ffi::BeginDrawing();
             ffi::ClearBackground(gfx::rgb(0x2B2540));
@@ -226,6 +227,7 @@ fn main() {
         }
     }
     drop(app);
+    drop(fonts);
     unsafe {
         if let Some(batch) = device_batch {
             ffi::rlSetRenderBatchActive(std::ptr::null_mut());

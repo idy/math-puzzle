@@ -4,7 +4,7 @@
 
 use crate::fx::Fx;
 use crate::gfx::*;
-use crate::i18n::{tr, Lang, T};
+use crate::i18n::{Lang, T};
 use crate::input::Input;
 use crate::music::{Music, Track};
 use crate::save::Progress;
@@ -586,7 +586,7 @@ impl App {
     fn draw_title(&self, ctx: &Ctx) {
         backdrop(ctx.time, CREAM, PEACH);
         let bob = (ctx.time * 2.0).sin() * 3.0;
-        ctx.fonts.draw_shadowed(ctx.t(T::AppName), W / 2.0, 58.0 + bob, 54.0, INK, fade(CORAL, 0.35), Align::Center);
+        ctx.fonts.title(ctx.lang, W / 2.0, 58.0 + bob, 54.0, INK, Some(fade(CORAL, 0.35)));
         ctx.fonts.draw(ctx.t(T::Tagline), W / 2.0, 109.0, 17.0, INK_SOFT, Align::Center);
         let (cw, ch, gap) = (184.0, 252.0, 14.0);
         let shown = CARDS_SHOWN as f32;
@@ -1041,8 +1041,8 @@ pub fn draw_cover(ctx: &Ctx, vw: f32) {
         }
     }
     let cx = vw / 2.0;
-    ctx.fonts.draw_shadowed(tr(Lang::Zh, T::AppName), cx, 68.0, 54.0, INK, fade(CORAL, 0.35), Align::Center);
-    ctx.fonts.draw(tr(Lang::En, T::AppName), cx, 121.0, 24.0, INK_SOFT, Align::Center);
+    ctx.fonts.title(Lang::Zh, cx, 68.0, 54.0, INK, Some(fade(CORAL, 0.35)));
+    ctx.fonts.title(Lang::En, cx, 121.0, 24.0, INK_SOFT, None);
     let (x0, x1, y) = (cx - 300.0, cx + 160.0, 360.0);
     panel(rect(x0 - 22.0, y, x1 - x0 + 44.0, 62.0), 14.0, WOOD);
     rounded(rect(x0 - 22.0, y + 46.0, x1 - x0 + 44.0, 16.0), 8.0, fade(WOOD_DARK, 0.45));
