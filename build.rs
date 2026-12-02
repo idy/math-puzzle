@@ -2,6 +2,7 @@
 //! runtime 1's libraylib.so, in the directory GIZLET_RAYLIB_LIB names.
 
 fn main() {
+    println!("cargo:rustc-env=MATHPUZZLE_BUILD_TARGET={}", std::env::var("TARGET").unwrap());
     println!("cargo:rerun-if-env-changed=GIZLET_RAYLIB_LIB");
     if std::env::var_os("CARGO_FEATURE_GIZLET_OS").is_none() {
         return;

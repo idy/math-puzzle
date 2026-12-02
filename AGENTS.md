@@ -28,7 +28,7 @@ Run `cargo fmt` and `cargo clippy` before committing. After changing anything dr
 
 - Every puzzle credits its MathPuzzle.com source in `src/source.rs`, `ASSETS.md` and the README. Describe the source accurately: say "inspired by" unless the page poses the same question.
 - Write the game's own text and art; do not copy text or images from MathPuzzle.com.
-- Every string lives in `src/i18n.rs` in both languages. The glyph test fails when a character is missing from both fonts.
+- Every string lives in `src/i18n.rs` in both languages. The glyph test checks the title faces and rayui's bundled UI faces.
 - Keep puzzle rules testable without a window: scenes update from `Input` and `Lang` only.
 
 Started with [gizlet/skill](https://github.com/gizlet/skill) at dd6ae9c3b94e87efa377e233f9e7d8069fc4c3de. Use its migration guide to adopt newer conventions.
