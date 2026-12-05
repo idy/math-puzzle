@@ -37,6 +37,10 @@ rayui = next(Path(pkg["manifest_path"]).parent for pkg in metadata["packages"] i
 shutil.copyfile(rayui / "LICENSE", app / "licenses/rayui-MIT.txt")
 for notice in ["Inter-OFL.txt", "SpaceGrotesk-OFL.txt", "DroidSansFallback-LICENSE.txt"]:
     shutil.copyfile(rayui / "fonts" / notice, app / "licenses" / notice)
+device_input = next(
+    Path(pkg["manifest_path"]).parent for pkg in metadata["packages"] if pkg["name"] == "gizlet-device-input"
+)
+shutil.copyfile(device_input / "LICENSE", app / "licenses/gizlet-device-input-MIT.txt")
 shutil.copyfile(spec["icon"], app / manifest["icon"])
 (app / "manifest.json").write_text(
     json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n"
