@@ -95,6 +95,8 @@ raylib-sys's desktop raylib build, and Python 3.11 or newer for packaging.
 
 Install a package on a handheld with `gizlet install dist/<file>.gzl`.
 
+The Store installs stable releases by default. To try a development build, choose the dev channel. Every push to `main` publishes `v<version>-dev.<run number>` there. Maintainers publish a stable release by tagging a commit on `main` with `v<version>` matching `gizlet.toml`.
+
 ### Screenshots and Store art
 
 The game renders its own screenshots, cover and icon:
