@@ -32,15 +32,18 @@ The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 | --- | --- | --- |
 | D-pad, left stick | Arrows, WASD | Move the caterpillar, pencil or cursor; choose a number or a puzzle |
 | A | Space, Enter, K | Measure; draw or erase a mark; place or remove a square or a queen; fill or clear a number |
-| B | Backspace, Esc, J | Cancel a held piece or a number pick, go back, open the level menu, or quit from the desktop title |
+| B | Backspace, J | Cancel a held piece or a number pick, go back, open the level menu, or quit from the desktop title |
 | X | I | Hint in the original puzzles. In Tiling Lab, switch between tray and board or return the held piece to the tray |
 | Y | U | Where this puzzle comes from |
-| L / R | Q / L | Rotate clockwise / mirror a held tile; previous / next puzzle on the title |
+| L1 / R1 | Q / E | Rotate clockwise / mirror a held tile; previous / next puzzle on the title |
 | Start | P | Level menu |
-| Select | Tab | Play or stop the current voice guide |
+| Select | O | Play or stop the current voice guide |
 | FN | | Back to the Gizlet Launcher |
 
-A and B follow the Launcher's swap setting (`GIZLET_SWAP_AB`). The game speaks
+Controls are read through [gizlet-device-input v1.4.2](https://github.com/gizlet/device-input/releases/tag/v1.4.2):
+custom mappings come from `GIZLET_INPUT_CONFIG` (with reserved system keys such as
+Escape, Tab, F1–F12 and modifiers excluded), and without a mapping file, A and B
+on controllers follow the Launcher's swap setting (`GIZLET_SWAP_AB`). The game speaks
 Simplified Chinese, or English when `GIZLET_LANG` starts with `en`. Progress is
 saved in `progress.txt` under `GIZLET_SAVE_DIR` (`./save` on a desktop run).
 Unfinished Tiling Lab boards save after each accepted placement or removal in
@@ -61,7 +64,7 @@ music off in the level menu (the choice is saved in `music.txt`) or with
 
 Gizlet OS handhelds (R36S, 640×480), Windows x64, and macOS on Apple silicon
 and Intel. The game draws a 640×480 canvas and scales it to any window.
-Puzzle text, hints, controls and numbers use [rayui v0.1.1](https://github.com/gizlet/rayui/releases/tag/v0.1.1)
+Puzzle text, hints, controls and numbers use [rayui v0.4.1](https://github.com/gizlet/rayui/releases/tag/v0.4.1)
 for measurement and drawing. Set `GIZLET_FONT_DIR` to a Runtime directory containing
 `GizletSans-Regular.ttf` and `GizletSans-Bold.ttf` to preview handheld typography on
 desktop. Older Runtimes and desktops without the font pair use rayui's bundled
@@ -133,7 +136,7 @@ measure the handheld GPU.
 | `src/source.rs` | Puzzle credits and QR codes |
 | `src/i18n.rs` | Every string in Chinese and English |
 | `src/text.rs`, `src/gfx.rs`, `src/ui.rs` | Fonts, drawing kit and shared widgets |
-| `src/input.rs`, `src/evdev.rs` | Keyboard, gamepad and handheld buttons |
+| `src/input.rs` | Controls via `gizlet-device-input` and direction auto-repeat |
 | `src/sound.rs` | Sound effects synthesized at start-up |
 | `src/voice.rs` | Embedded voice guides and audio streaming |
 | `src/music.rs` | Looping background music |

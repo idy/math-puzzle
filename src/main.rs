@@ -4,7 +4,8 @@
 //!
 //! Environment:
 //! - `GIZLET_LANG=en`: English (Simplified Chinese otherwise).
-//! - `GIZLET_SWAP_AB=1`: swap the A and B buttons.
+//! - `GIZLET_INPUT_CONFIG`: optional path to a Gizlet input mapping JSON file.
+//! - `GIZLET_SWAP_AB=1`: swap the controller's A and B buttons when no mapping file is set.
 //! - `GIZLET_SAVE_DIR`: where progress is kept (`./save` otherwise).
 //! - `MATHPUZZLE_WINDOW=WxH`: the desktop window size (default 1280x960).
 //! - `MATHPUZZLE_MUTE=1`: no sound.
@@ -17,8 +18,6 @@
 
 mod app;
 mod capture;
-#[cfg(all(target_os = "linux", feature = "gizlet-os"))]
-mod evdev;
 mod fx;
 mod gfx;
 mod graceful;

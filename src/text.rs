@@ -217,4 +217,32 @@ mod tests {
     fn latin_wraps_by_word() {
         assert_eq!(wrap("make every length count", 12.0, |line| line.len() as f32), ["make every", "length count"]);
     }
+
+    #[test]
+    fn ui_fonts_preseeds_all_known_strings() {
+        use crate::source;
+
+        let sources = [
+            source::RULER.short,
+            source::POLY.short,
+            source::TILING.short,
+            source::THREE_COLOR.short,
+            source::MAGIC.short,
+            source::QUEENS.short,
+            source::GRACEFUL.short,
+        ];
+        for lang in [Lang::Zh, Lang::En] {
+            let mut fonts = UiFonts::new(labels(lang));
+            for &key in i18n::ALL {
+                let text = tr(lang, key);
+                assert!(!fonts.ensure(text), "{lang:?} {key:?} triggered runtime font atlas rebuild: {text}");
+            }
+            for short in sources {
+                assert!(!fonts.ensure(short), "{lang:?} source short triggered rebuild: {short}");
+            }
+            assert!(!fonts.ensure("×·"), "{lang:?} extra glyphs triggered rebuild");
+            let ascii: String = (' '..='~').collect();
+            assert!(!fonts.ensure(&ascii), "{lang:?} ASCII triggered rebuild");
+        }
+    }
 }
