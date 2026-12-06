@@ -186,11 +186,15 @@ pub fn draw_ruler(ctx: &Ctx, len: u32, marks: &[bool], ghosts: bool) {
         let x = px(len, p as f32);
         if marks[p as usize] {
             line(x, RY, x, RY + 26.0, 3.0, INK);
-            ctx.fonts.draw(&p.to_string(), x, RY + 38.0, size, INK, Align::Center);
         } else if ghosts {
             dashed(x, RY + 2.0, x, RY + 20.0, 2.0, 3.0, fade(INK_SOFT, 0.35));
         } else {
             circle(x, RY + 9.0, 2.5, fade(INK_SOFT, 0.45));
+        }
+    }
+    for p in 0..=len {
+        if marks[p as usize] {
+            ctx.fonts.draw(&p.to_string(), px(len, p as f32), RY + 38.0, size, INK, Align::Center);
         }
     }
 }
@@ -501,6 +505,19 @@ impl Scene {
             let area = rect(left + (length - 1) as f32 * step + 2.0, 174.0, step - 4.0, 34.0);
             let lit = design.lit_at[length as usize].is_some();
             rounded(area, 4.0, if lit { theme.accent() } else { theme.bg() });
+        }
+        ui::work_panel(rect(42.0, RY - 8.0, 556.0, 77.0), theme, false);
+        let cursor = px(self.len, design.cursor_x);
+        let cursor_width = unit(self.len).min(28.0);
+        rounded(rect(cursor - cursor_width / 2.0, RY - 5.0, cursor_width, 70.0), 3.0, fade(theme.accent(), 0.24));
+        for position in 0..=self.len {
+            let x = px(self.len, position as f32);
+            let marked = design.on[position as usize];
+            line(x, RY, x, RY + if marked { 23.0 } else { 9.0 }, if marked { 3.0 } else { 1.0 }, theme.muted());
+        }
+        for length in 1..=self.len {
+            let area = rect(left + (length - 1) as f32 * step + 2.0, 174.0, step - 4.0, 34.0);
+            let lit = design.lit_at[length as usize].is_some();
             let ink = if lit && theme == ui::Theme::Studio {
                 PAPER
             } else if lit {
@@ -510,17 +527,12 @@ impl Scene {
             };
             ctx.fonts.draw(&length.to_string(), area.x + area.width / 2.0, 191.0, 15.0, ink, Align::Center);
         }
-        ui::work_panel(rect(42.0, RY - 8.0, 556.0, 77.0), theme, false);
-        let cursor = px(self.len, design.cursor_x);
-        let cursor_width = unit(self.len).min(28.0);
-        rounded(rect(cursor - cursor_width / 2.0, RY - 5.0, cursor_width, 70.0), 3.0, fade(theme.accent(), 0.24));
         for position in 0..=self.len {
-            let left = px(self.len, position as f32);
+            let x = px(self.len, position as f32);
             let marked = design.on[position as usize];
-            line(left, RY, left, RY + if marked { 23.0 } else { 9.0 }, if marked { 3.0 } else { 1.0 }, theme.muted());
             ctx.fonts.draw(
                 &position.to_string(),
-                left,
+                x,
                 RY + 42.0,
                 14.0,
                 if marked { theme.ink() } else { theme.muted() },
@@ -558,14 +570,25 @@ impl Scene {
             if done {
                 circle(x, y + 2.0, r, fade(INK, 0.12));
                 circle(x, y, r, length_color(n));
-                ctx.fonts.draw(&n.to_string(), x, y, 20.0, PAPER, Align::Center);
                 circle(x + r * 0.75, y - r * 0.75, 8.0, MINT);
                 check(x + r * 0.75, y - r * 0.75, 9.0, 2.5, PAPER);
             } else {
                 circle(x, y, r, PAPER);
                 ring(x, y, r, if current { 3.5 } else { 2.0 }, if current { length_color(n) } else { LINE });
-                ctx.fonts.draw(&n.to_string(), x, y, 20.0, if current { INK } else { INK_SOFT }, Align::Center);
             }
+        }
+        for (i, &n) in m.targets.iter().enumerate() {
+            let x = x0 + i as f32 * step;
+            let done = i < m.idx || (i == m.idx && m.success.is_some()) || m.won;
+            let current = i == m.idx && !m.won;
+            let ink = if done {
+                PAPER
+            } else if current {
+                INK
+            } else {
+                INK_SOFT
+            };
+            ctx.fonts.draw(&n.to_string(), x, y, 20.0, ink, Align::Center);
         }
     }
 
@@ -618,16 +641,16 @@ impl Scene {
             let h = (24.0 + (xb - xa) * 0.18).min(70.0) * grow;
             let c = fade(if ctx.theme == ui::Theme::Play { length_color(n) } else { ctx.theme.accent() }, alpha);
             let mid = (xa + xb) / 2.0;
-            unsafe {
-                raylib_sys::DrawSplineSegmentBezierQuadratic(
-                    v(xa, RY - 2.0),
-                    v(mid, RY - 2.0 - h * 2.0),
-                    v(xb, RY - 2.0),
-                    4.0,
-                    c,
-                )
-            };
+            quad_bezier(v(xa, RY - 2.0), v(mid, RY - 2.0 - h * 2.0), v(xb, RY - 2.0), 4.0, c, 12);
             circle(mid, RY - 2.0 - h, 13.0, c);
+        }
+        for f in &self.flashes {
+            let n = f.b - f.a;
+            let alpha = (1.0 - (f.age - 1.0) / 0.6).clamp(0.0, 1.0);
+            let grow = ease_out_cubic(f.age / 0.35);
+            let (xa, xb) = (px(len, f.a as f32), px(len, f.b as f32));
+            let h = (24.0 + (xb - xa) * 0.18).min(70.0) * grow;
+            let mid = (xa + xb) / 2.0;
             ctx.fonts.draw(&n.to_string(), mid, RY - 2.0 - h, 17.0, fade(PAPER, alpha), Align::Center);
         }
     }

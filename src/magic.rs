@@ -537,7 +537,7 @@ impl Scene {
         }
     }
 
-    fn pill(&self, ctx: &Ctx, x: f32, y: f32, line: &[usize]) {
+    fn pill_bg(&self, ctx: &Ctx, x: f32, y: f32, line: &[usize]) -> (String, Color) {
         let theme = ctx.theme;
         let state = self.state(line);
         let text = self.line_value(line).map_or("·".to_string(), |v| v.to_string());
@@ -551,7 +551,7 @@ impl Scene {
             State::Open => (theme.surface(), theme.muted()),
         };
         rounded(r, if theme == Theme::Play { 11.0 } else { 4.0 }, fill);
-        ctx.fonts.draw(&text, x, y, size, ink, Align::Center);
+        (text, ink)
     }
 
     fn draw_grid(&self, ctx: &Ctx) {
@@ -577,6 +577,7 @@ impl Scene {
             }
         }
         let big = if n == 3 { 34.0 } else { 27.0 };
+        // Pass 1: all cell shapes in ShapeAtlas batch.
         for cell in 0..n * n {
             let r = self.cell_rect(cell);
             let inner = rect(r.x + 4.0, r.y + 4.0, r.width - 8.0, r.height - 8.0);
@@ -591,31 +592,21 @@ impl Scene {
                     },
                 ),
                 Some(v) => {
-                    let label = v.to_string();
-                    let size = if label.len() >= 3 { big * 0.8 } else { big };
                     let (cx, cy) = (inner.x + inner.width / 2.0, inner.y + inner.height / 2.0);
-                    with_transform(cx, cy, 0.0, pop, pop, || {
-                        let local = rect(-inner.width / 2.0, -inner.height / 2.0, inner.width, inner.height);
-                        if theme == Theme::Play {
-                            let fill = if self.fixed[cell] { WOOD } else { value_color(l, v) };
-                            rounded(rect(local.x, local.y + 3.0, local.width, local.height), 12.0, fade(INK, 0.12));
-                            rounded(local, 12.0, fill);
-                            let ink = if self.fixed[cell] { INK } else { PAPER };
-                            ctx.fonts.draw(&label, 0.0, 0.0, size, ink, Align::Center);
-                        } else {
-                            let fill = if self.fixed[cell] { theme.bg() } else { theme.surface() };
-                            rounded(local, 3.0, fill);
-                            if !self.fixed[cell] {
-                                rounded(
-                                    rect(local.x, local.y + local.height - 3.0, local.width, 3.0),
-                                    1.0,
-                                    value_color(l, v),
-                                );
-                            }
-                            let ink = if self.fixed[cell] { theme.muted() } else { theme.ink() };
-                            ctx.fonts.draw(&label, 0.0, 0.0, size, ink, Align::Center);
+                    let (bw, bh) = (inner.width * pop, inner.height * pop);
+                    let bx = cx - bw / 2.0;
+                    let by = cy - bh / 2.0;
+                    if theme == Theme::Play {
+                        let fill = if self.fixed[cell] { WOOD } else { value_color(l, v) };
+                        rounded(rect(bx, by + 3.0 * pop, bw, bh), 12.0 * pop, fade(INK, 0.12));
+                        rounded(rect(bx, by, bw, bh), 12.0 * pop, fill);
+                    } else {
+                        let fill = if self.fixed[cell] { theme.bg() } else { theme.surface() };
+                        rounded(rect(bx, by, bw, bh), 3.0 * pop, fill);
+                        if !self.fixed[cell] {
+                            rounded(rect(bx, by + bh - 3.0 * pop, bw, 3.0 * pop), 1.0 * pop, value_color(l, v));
                         }
-                    });
+                    }
                 }
             }
         }
@@ -637,15 +628,54 @@ impl Scene {
                 ring,
             );
         }
-        for i in 0..n {
-            self.pill(ctx, GX + size + 36.0, GY + (i as f32 + 0.5) * s, &all[i]);
-            self.pill(ctx, GX + (i as f32 + 0.5) * s, GY + size + 30.0, &all[n + i]);
-        }
-        self.pill(ctx, GX + size + 36.0, GY + size + 30.0, &all[2 * n]);
-        self.pill(ctx, GX + size + 36.0, GY - 18.0, &all[2 * n + 1]);
         let dim = fade(if theme == Theme::Play { INK_SOFT } else { theme.muted() }, 0.4);
         dashed(GX + size + 6.0, GY + size + 6.0, GX + size + 18.0, GY + size + 18.0, 2.0, 3.0, dim);
         dashed(GX + size + 6.0, GY - 6.0, GX + size + 18.0, GY - 14.0, 2.0, 3.0, dim);
+        // Pill backgrounds in the same ShapeAtlas batch.
+        let mut pill_labels = Vec::with_capacity(2 * n + 2);
+        for i in 0..n {
+            let (px, py) = (GX + size + 36.0, GY + (i as f32 + 0.5) * s);
+            let (text, ink) = self.pill_bg(ctx, px, py, &all[i]);
+            pill_labels.push((px, py, text, ink));
+            let (px, py) = (GX + (i as f32 + 0.5) * s, GY + size + 30.0);
+            let (text, ink) = self.pill_bg(ctx, px, py, &all[n + i]);
+            pill_labels.push((px, py, text, ink));
+        }
+        for (px, py, idx) in [(GX + size + 36.0, GY + size + 30.0, 2 * n), (GX + size + 36.0, GY - 18.0, 2 * n + 1)] {
+            let (text, ink) = self.pill_bg(ctx, px, py, &all[idx]);
+            pill_labels.push((px, py, text, ink));
+        }
+        // Pass 2: all cell numbers and pill labels.
+        for cell in 0..n * n {
+            let Some(v) = self.cells[cell] else { continue };
+            let r = self.cell_rect(cell);
+            let inner = rect(r.x + 4.0, r.y + 4.0, r.width - 8.0, r.height - 8.0);
+            let pop = ease_out_back((self.pop[cell] / 0.3).min(1.0));
+            let label = v.to_string();
+            let font_size = if label.len() >= 3 { big * 0.8 } else { big };
+            let (cx, cy) = (inner.x + inner.width / 2.0, inner.y + inner.height / 2.0);
+            let ink = if theme == Theme::Play {
+                if self.fixed[cell] {
+                    INK
+                } else {
+                    PAPER
+                }
+            } else if self.fixed[cell] {
+                theme.muted()
+            } else {
+                theme.ink()
+            };
+            if (pop - 1.0).abs() > 1e-3 {
+                with_transform(cx, cy, 0.0, pop, pop, || {
+                    ctx.fonts.draw(&label, 0.0, 0.0, font_size, ink, Align::Center);
+                });
+            } else {
+                ctx.fonts.draw(&label, cx, cy, font_size, ink, Align::Center);
+            }
+        }
+        for (px, py, text, ink) in pill_labels {
+            ctx.fonts.draw(&text, px, py, 15.0, ink, Align::Center);
+        }
     }
 
     fn draw_panel(&self, ctx: &Ctx) {
@@ -686,10 +716,20 @@ fn value_color(l: &Level, v: u32) -> Color {
     FRIENDS[i % FRIENDS.len()]
 }
 
+fn art_solution(level: usize) -> &'static [u32] {
+    static SOLUTIONS: [std::sync::OnceLock<Vec<u32>>; LEVELS.len()] =
+        [const { std::sync::OnceLock::new() }; LEVELS.len()];
+    let index = level.min(LEVELS.len() - 1);
+    SOLUTIONS[index].get_or_init(|| {
+        let l = &LEVELS[index];
+        solve(l, &l.start()).unwrap_or_default()
+    })
+}
+
 /// A small finished Lo Shu square for cards and previews, in `r`.
 pub fn art(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
     let l = &LEVELS[level.min(LEVELS.len() - 1)];
-    let square: Vec<u32> = solve(l, &l.start()).unwrap_or_default();
+    let square = art_solution(level);
     let n = l.n;
     let s = ((r.width - 24.0) / n as f32).min((r.height - 16.0) / n as f32);
     let (x0, y0) = (r.x + (r.width - s * n as f32) / 2.0, r.y + (r.height - s * n as f32) / 2.0);
@@ -697,6 +737,9 @@ pub fn art(ctx: &Ctx, r: raylib_sys::Rectangle, level: usize) {
         let cell = rect(x0 + (i % n) as f32 * s + 2.0, y0 + (i / n) as f32 * s + 2.0, s - 4.0, s - 4.0);
         let given = l.givens.iter().any(|&(c, _)| c == i);
         rounded(cell, s * 0.2, if given || level == 0 { value_color(l, *v) } else { fade(value_color(l, *v), 0.35) });
+    }
+    for (i, v) in square.iter().enumerate() {
+        let cell = rect(x0 + (i % n) as f32 * s + 2.0, y0 + (i / n) as f32 * s + 2.0, s - 4.0, s - 4.0);
         let label = v.to_string();
         let size = if label.len() >= 3 { s * 0.34 } else { s * 0.5 };
         ctx.fonts.draw(&label, cell.x + cell.width / 2.0, cell.y + cell.height / 2.0, size, PAPER, Align::Center);

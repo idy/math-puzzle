@@ -18,6 +18,7 @@ pub enum Align {
 
 struct TitleFace {
     font: Font,
+    label: CString,
     middle: f32,
     scale: f32,
 }
@@ -28,6 +29,7 @@ impl TitleFace {
             Lang::En => (LATIN, 'H', 1.0),
             Lang::Zh => (CJK, '中', 1.08),
         };
+        let label = CString::new(tr(lang, T::AppName)).unwrap();
         let chars: std::collections::BTreeSet<_> = tr(lang, T::AppName).chars().chain([probe]).collect();
         let points: Vec<_> = chars.into_iter().map(|c| c as i32).collect();
         let pixels = (54.0 * zoom * scale).round() as i32;
@@ -43,7 +45,7 @@ impl TitleFace {
             ffi::SetTextureFilter(font.texture, ffi::TextureFilter::TEXTURE_FILTER_BILINEAR as i32);
             let glyph = ffi::GetGlyphInfo(font, probe as i32);
             let height = ffi::GetGlyphAtlasRec(font, probe as i32).height;
-            Self { font, middle: (glyph.offsetY as f32 + height / 2.0) / pixels as f32, scale }
+            Self { font, label, middle: (glyph.offsetY as f32 + height / 2.0) / pixels as f32, scale }
         }
     }
 }
@@ -88,16 +90,15 @@ impl Fonts {
 
     pub fn title(&self, lang: Lang, x: f32, cy: f32, size: f32, color: Color, shadow: Option<Color>) {
         let face = if lang == Lang::Zh { &self.chinese_title } else { &self.english_title };
-        let text = CString::new(tr(lang, T::AppName)).unwrap();
         let size = size * face.scale;
         unsafe {
-            let width = ffi::MeasureTextEx(face.font, text.as_ptr(), size, 0.0).x;
+            let width = ffi::MeasureTextEx(face.font, face.label.as_ptr(), size, 0.0).x;
             let pos = Vector2 { x: x - width / 2.0, y: cy - face.middle * size };
             if let Some(shadow) = shadow {
                 let offset = Vector2 { x: pos.x, y: pos.y + (size / face.scale / 14.0).max(1.5) };
-                ffi::DrawTextEx(face.font, text.as_ptr(), offset, size, 0.0, shadow);
+                ffi::DrawTextEx(face.font, face.label.as_ptr(), offset, size, 0.0, shadow);
             }
-            ffi::DrawTextEx(face.font, text.as_ptr(), pos, size, 0.0, color);
+            ffi::DrawTextEx(face.font, face.label.as_ptr(), pos, size, 0.0, color);
         }
     }
 
@@ -137,14 +138,18 @@ impl Fonts {
         size * 1.42
     }
 
-    #[allow(clippy::too_many_arguments)]
-    pub fn paragraph(&self, text: &str, x: f32, y: f32, size: f32, max: f32, color: Color, align: Align) -> f32 {
+    pub fn draw_lines(&self, lines: &[String], x: f32, y: f32, size: f32, color: Color, align: Align) -> f32 {
         let lead = Self::lead(size);
-        let lines = self.lines(text, size, max);
         for (index, line) in lines.iter().enumerate() {
             self.draw(line, x, y + (index as f32 + 0.5) * lead, size, color, align);
         }
         lines.len() as f32 * lead
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn paragraph(&self, text: &str, x: f32, y: f32, size: f32, max: f32, color: Color, align: Align) -> f32 {
+        let lines = self.lines(text, size, max);
+        self.draw_lines(&lines, x, y, size, color, align)
     }
 }
 
