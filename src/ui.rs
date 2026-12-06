@@ -14,6 +14,9 @@ pub struct Ctx<'a> {
     /// False under an overlay card, which shows its own hints instead.
     pub show_hints: bool,
     pub theme: Theme,
+    /// Opaque inner band covered by a settled overlay card; items strictly
+    /// inside it are hidden and can be skipped.
+    pub occluded: Option<raylib_sys::Rectangle>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -74,15 +77,8 @@ impl Theme {
 }
 
 pub fn workbench(theme: Theme) {
-    let background = theme.bg();
-    rounded(rect(0.0, 0.0, W, H), 0.0, background);
     let grid = fade(theme.muted(), if theme == Theme::Expert { 0.17 } else { 0.10 });
-    for column in (0..640).step_by(20) {
-        line(column as f32, 0.0, column as f32, H, 1.0, grid);
-    }
-    for row in (0..480).step_by(20) {
-        line(0.0, row as f32, W, row as f32, 1.0, grid);
-    }
+    grid_backdrop(theme.bg(), grid, 20.0);
 }
 
 pub fn work_panel(area: raylib_sys::Rectangle, theme: Theme, focused: bool) {
@@ -94,6 +90,11 @@ pub fn work_panel(area: raylib_sys::Rectangle, theme: Theme, focused: bool) {
 impl Ctx<'_> {
     pub fn t(&self, t: T) -> &'static str {
         i18n::tr(self.lang, t)
+    }
+
+    pub fn occludes(&self, r: raylib_sys::Rectangle) -> bool {
+        let Some(o) = self.occluded else { return false };
+        r.x >= o.x && r.y >= o.y && r.x + r.width <= o.x + o.width && r.y + r.height <= o.y + o.height
     }
 }
 
@@ -109,7 +110,7 @@ pub enum Btn {
     Dpad,
 }
 
-fn badge(ctx: &Ctx, b: Btn, x: f32, y: f32) -> f32 {
+fn badge_spec(ctx: &Ctx, b: Btn) -> (&'static str, Color, f32) {
     let (label, c) = match (b, ctx.swap_ab) {
         (Btn::A, false) | (Btn::B, true) => ("A", CORAL),
         (Btn::A, true) | (Btn::B, false) => ("B", SUN),
@@ -120,18 +121,17 @@ fn badge(ctx: &Ctx, b: Btn, x: f32, y: f32) -> f32 {
         (Btn::Start, _) => ("START", INK_SOFT),
         (Btn::Dpad, _) => ("", INK_SOFT),
     };
+    let w = if b == Btn::Start { ctx.fonts.width(label, 13.0) + 14.0 } else { 20.0 };
+    (label, c, w)
+}
+
+fn draw_badge_shape(ctx: &Ctx, b: Btn, x: f32, y: f32, w: f32, c: Color) {
     match b {
-        Btn::Start => {
-            let w = ctx.fonts.width(label, 13.0) + 14.0;
-            rounded(rect(x, y - 10.0, w, 20.0), 10.0, c);
-            ctx.fonts.draw(label, x + w / 2.0, y, 13.0, PAPER, Align::Center);
-            w
-        }
+        Btn::Start => rounded(rect(x, y - 10.0, w, 20.0), 10.0, c),
         Btn::Dpad => {
             let (cx, cy) = (x + 10.0, y);
             rounded(rect(cx - 3.5, cy - 10.0, 7.0, 20.0), 2.5, c);
             rounded(rect(cx - 10.0, cy - 3.5, 20.0, 7.0), 2.5, c);
-            20.0
         }
         _ => {
             if ctx.theme == Theme::Play {
@@ -139,8 +139,6 @@ fn badge(ctx: &Ctx, b: Btn, x: f32, y: f32) -> f32 {
             } else {
                 rounded(rect(x, y - 10.0, 20.0, 20.0), 4.0, c);
             }
-            ctx.fonts.draw(label, x + 10.0, y, 15.0, if ctx.theme == Theme::Play { PAPER } else { INK }, Align::Center);
-            20.0
         }
     }
 }
@@ -155,7 +153,7 @@ pub fn hints(ctx: &Ctx, items: &[(Btn, &str)]) {
     let total = items
         .iter()
         .map(|(button, text)| {
-            let width = if *button == Btn::Start { ctx.fonts.width("START", 13.0) + 14.0 } else { 20.0 };
+            let (_, _, width) = badge_spec(ctx, *button);
             width + 6.0 + ctx.fonts.width(text, size)
         })
         .sum::<f32>()
@@ -167,10 +165,26 @@ pub fn hints(ctx: &Ctx, items: &[(Btn, &str)]) {
     } else {
         work_panel(area, ctx.theme, false);
     }
+    // Pass 1: all badge shapes in the ShapeAtlas batch.
     let mut x = (W - total) / 2.0;
     for (b, s) in items {
-        x += badge(ctx, *b, x, y) + 6.0;
-        ctx.fonts.draw(s, x, y, size, if ctx.theme == Theme::Play { INK } else { ctx.theme.ink() }, Align::Left);
+        let (_, c, w) = badge_spec(ctx, *b);
+        draw_badge_shape(ctx, *b, x, y, w, c);
+        x += w + 6.0 + ctx.fonts.width(s, size) + gap;
+    }
+    // Pass 2: all badge letters and hint labels.
+    let text_ink = if ctx.theme == Theme::Play { INK } else { ctx.theme.ink() };
+    let badge_ink = if ctx.theme == Theme::Play { PAPER } else { INK };
+    let mut x = (W - total) / 2.0;
+    for (b, s) in items {
+        let (label, _, w) = badge_spec(ctx, *b);
+        match b {
+            Btn::Start => ctx.fonts.draw(label, x + w / 2.0, y, 13.0, PAPER, Align::Center),
+            Btn::Dpad => {}
+            _ => ctx.fonts.draw(label, x + 10.0, y, 15.0, badge_ink, Align::Center),
+        }
+        x += w + 6.0;
+        ctx.fonts.draw(s, x, y, size, text_ink, Align::Left);
         x += ctx.fonts.width(s, size) + gap;
     }
 }
@@ -207,13 +221,16 @@ pub fn bubble(ctx: &Ctx, text: &str, y: f32, accent: Color) -> f32 {
     let lines = ctx.fonts.lines(text, size, W - 120.0);
     let h = lines.len() as f32 * Fonts::lead(size) + pad * 2.0;
     let area = rect(30.0, y, W - 60.0, h);
+    if ctx.occludes(area) {
+        return h;
+    }
     if ctx.theme == Theme::Play {
         panel(area, 16.0, PAPER);
         rounded(rect(30.0, y, 8.0, h), 4.0, accent);
     } else {
         work_panel(area, ctx.theme, false);
     }
-    ctx.fonts.paragraph(text, 54.0, y + pad, size, W - 120.0, ctx.theme.ink(), Align::Left);
+    ctx.fonts.draw_lines(&lines, 54.0, y + pad, size, ctx.theme.ink(), Align::Left);
     h
 }
 

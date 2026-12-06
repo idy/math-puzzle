@@ -559,7 +559,19 @@ impl App {
 
     pub fn draw(&self, fonts: &Fonts, swap_ab: bool) {
         let theme = self.theme();
-        let ctx = Ctx { fonts, lang: self.lang, swap_ab, time: self.time, show_hints: self.overlay.is_none(), theme };
+        let occluded = match &self.overlay {
+            Some(Overlay::Source(_, age)) => source::occluded_rect(theme, *age),
+            _ => None,
+        };
+        let ctx = Ctx {
+            fonts,
+            lang: self.lang,
+            swap_ab,
+            time: self.time,
+            show_hints: self.overlay.is_none(),
+            theme,
+            occluded,
+        };
         match &self.screen {
             Screen::Title => self.draw_title(&ctx),
             Screen::Levels(p) => self.draw_levels(&ctx, *p),
@@ -570,7 +582,7 @@ impl App {
             Screen::Queens(scene) => scene.draw(&ctx),
             Screen::Graceful(scene) => scene.draw(&ctx),
         }
-        let ctx = Ctx { show_hints: true, ..ctx };
+        let ctx = Ctx { show_hints: true, occluded: None, ..ctx };
         match &self.overlay {
             Some(Overlay::Source(p, age)) => {
                 let index = puzzle_index(*p);
@@ -775,11 +787,14 @@ impl App {
         for level in 0..puzzle.levels() {
             let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
             ui::work_panel(area, theme, level == selected);
-            let center = area.x + area.width / 2.0;
-            ctx.fonts.draw(&(level + 1).to_string(), center, 98.0, 20.0, theme.ink(), Align::Center);
             if self.progress.is_done(puzzle.id(), level) {
                 star(area.x + area.width - 15.0, 98.0, 9.0, SUN);
             }
+        }
+        for level in 0..puzzle.levels() {
+            let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
+            let center = area.x + area.width / 2.0;
+            ctx.fonts.draw(&(level + 1).to_string(), center, 98.0, 20.0, theme.ink(), Align::Center);
         }
         ui::work_panel(rect(25.0, 143.0, 590.0, 275.0), theme, false);
         let preview = rect(45.0, 166.0, 235.0, 226.0);
@@ -794,7 +809,7 @@ impl App {
     }
 
     fn draw_pause(&self, ctx: &Ctx, sel: usize, age: f32) {
-        unsafe { raylib_sys::DrawRectangleRec(rect(0.0, 0.0, W, H), fade(INK, 0.4 * (age / 0.2).min(1.0))) };
+        fill_rect(rect(0.0, 0.0, W, H), fade(INK, 0.4 * (age / 0.2).min(1.0)));
         let k = ease_out_cubic((age / 0.25).min(1.0));
         with_transform(W / 2.0, H / 2.0, 0.0, k, k, || {
             let theme = ctx.theme;
@@ -854,7 +869,7 @@ impl App {
             }
             return;
         }
-        unsafe { raylib_sys::DrawRectangleRec(rect(0.0, 0.0, W, H), fade(INK, 0.35 * (age / 0.3).min(1.0))) };
+        fill_rect(rect(0.0, 0.0, W, H), fade(INK, 0.35 * (age / 0.3).min(1.0)));
         let k = ease_out_back(((age - 0.15) / 0.35).clamp(0.0, 1.0));
         with_transform(W / 2.0, H / 2.0 - 10.0, 0.0, k, k, || {
             panel(rect(-230.0, -120.0, 460.0, 250.0), 26.0, CREAM);

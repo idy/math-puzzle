@@ -70,33 +70,22 @@ impl Tray {
         color: impl Fn(u32) -> Color,
     ) {
         let theme = ctx.theme;
+        // Pass 1: all chip backgrounds, shadows and selection outlines in ShapeAtlas batch.
         for (i, &value) in self.values.iter().enumerate() {
             let r = self.chip(area, i);
             let taken = used(value);
-            let size = (r.height * 0.5).clamp(15.0, 24.0);
-            let label = value.to_string();
             if theme == Theme::Play {
                 if taken {
                     rounded(r, r.height / 2.0, fade(LINE, 0.55));
-                    ctx.fonts.draw(
-                        &label,
-                        r.x + r.width / 2.0,
-                        r.y + r.height / 2.0,
-                        size,
-                        fade(INK_SOFT, 0.6),
-                        Align::Center,
-                    );
                 } else {
                     rounded(rect(r.x, r.y + 3.0, r.width, r.height), r.height / 2.0, fade(INK, 0.14));
                     rounded(r, r.height / 2.0, color(value));
-                    ctx.fonts.draw(&label, r.x + r.width / 2.0, r.y + r.height / 2.0, size, PAPER, Align::Center);
                 }
             } else {
                 let fill = if taken { theme.bg() } else { theme.surface() };
+                let border = fade(theme.muted(), if taken { 0.2 } else { 0.5 });
+                rounded(rect(r.x - 1.0, r.y - 1.0, r.width + 2.0, r.height + 2.0), 7.0, border);
                 rounded(r, 6.0, fill);
-                rounded_outline(r, 6.0, 1.0, fade(theme.muted(), if taken { 0.2 } else { 0.5 }));
-                let ink = if taken { fade(theme.muted(), 0.45) } else { theme.ink() };
-                ctx.fonts.draw(&label, r.x + r.width / 2.0, r.y + r.height / 2.0, size, ink, Align::Center);
             }
             if open && i == self.sel {
                 let pulse = (ctx.time * 6.0).sin() * 1.5 + 2.0;
@@ -109,6 +98,25 @@ impl Tray {
                 let ring = if theme == Theme::Play { INK } else { theme.accent() };
                 rounded_outline(o, if theme == Theme::Play { o.height / 2.0 } else { 8.0 }, 3.0, ring);
             }
+        }
+        // Pass 2: all chip labels in the font atlas batch.
+        for (i, &value) in self.values.iter().enumerate() {
+            let r = self.chip(area, i);
+            let taken = used(value);
+            let size = (r.height * 0.5).clamp(15.0, 24.0);
+            let label = value.to_string();
+            let ink = if theme == Theme::Play {
+                if taken {
+                    fade(INK_SOFT, 0.6)
+                } else {
+                    PAPER
+                }
+            } else if taken {
+                fade(theme.muted(), 0.45)
+            } else {
+                theme.ink()
+            };
+            ctx.fonts.draw(&label, r.x + r.width / 2.0, r.y + r.height / 2.0, size, ink, Align::Center);
         }
     }
 }

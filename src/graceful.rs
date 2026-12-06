@@ -493,29 +493,50 @@ impl Scene {
             let w = ctx.fonts.width(&label, 15.0).max(10.0) + 14.0;
             let r = rect(mx - w / 2.0, my - 11.0, w, 22.0);
             rounded(r, if theme == Theme::Play { 11.0 } else { 4.0 }, color);
-            ctx.fonts.draw(&label, mx, my, 15.0, PAPER, Align::Center);
+        }
+        for (i, &(a, b)) in l.edges.iter().enumerate() {
+            let Some(d) = diffs[i] else { continue };
+            let (pa, pb) = (node_pos(l, a), node_pos(l, b));
+            let (mx, my) = ((pa.0 + pb.0) / 2.0, (pa.1 + pb.1) / 2.0);
+            ctx.fonts.draw(&d.to_string(), mx, my, 15.0, PAPER, Align::Center);
         }
         for n in 0..l.nodes.len() {
             let (x, y) = node_pos(l, n);
-            let k = ease_out_back((self.pop[n] / 0.3).min(1.0));
-            with_transform(x, y, 0.0, k.max(0.6), k.max(0.6), || {
-                let (fill, ink) = match (self.labels[n], theme) {
-                    (None, Theme::Play) => (fade(LINE, 0.9), INK_SOFT),
-                    (None, _) => (theme.bg(), theme.muted()),
-                    (Some(_), _) if self.fixed[n] => (WOOD, INK),
-                    (Some(v), Theme::Play) => (FRIENDS[v as usize % FRIENDS.len()], PAPER),
-                    (Some(_), _) => (theme.surface(), theme.ink()),
-                };
-                if theme == Theme::Play {
-                    circle(0.0, 3.0, NODE_R, fade(INK, 0.14));
-                }
-                circle(0.0, 0.0, NODE_R, fill);
-                if theme != Theme::Play {
-                    ring(0.0, 0.0, NODE_R, 1.5, fade(theme.muted(), 0.6));
-                }
-                let text = self.labels[n].map_or("?".to_string(), |v| v.to_string());
-                ctx.fonts.draw(&text, 0.0, 0.0, 23.0, ink, Align::Center);
-            });
+            let k = ease_out_back((self.pop[n] / 0.3).min(1.0)).max(0.6);
+            let fill = match (self.labels[n], theme) {
+                (None, Theme::Play) => fade(LINE, 0.9),
+                (None, _) => theme.bg(),
+                (Some(_), _) if self.fixed[n] => WOOD,
+                (Some(v), Theme::Play) => FRIENDS[v as usize % FRIENDS.len()],
+                (Some(_), _) => theme.surface(),
+            };
+            let nr = NODE_R * k;
+            if theme == Theme::Play {
+                circle(x, y + 3.0 * k, nr, fade(INK, 0.14));
+            }
+            circle(x, y, nr, fill);
+            if theme != Theme::Play {
+                ring(x, y, nr, 1.5 * k, fade(theme.muted(), 0.6));
+            }
+        }
+        for n in 0..l.nodes.len() {
+            let (x, y) = node_pos(l, n);
+            let k = ease_out_back((self.pop[n] / 0.3).min(1.0)).max(0.6);
+            let ink = match (self.labels[n], theme) {
+                (None, Theme::Play) => INK_SOFT,
+                (None, _) => theme.muted(),
+                (Some(_), _) if self.fixed[n] => INK,
+                (Some(_), Theme::Play) => PAPER,
+                (Some(_), _) => theme.ink(),
+            };
+            let text = self.labels[n].map_or("?".to_string(), |v| v.to_string());
+            if (k - 1.0).abs() > 1e-3 {
+                with_transform(x, y, 0.0, k, k, || {
+                    ctx.fonts.draw(&text, 0.0, 0.0, 23.0, ink, Align::Center);
+                });
+            } else {
+                ctx.fonts.draw(&text, x, y, 23.0, ink, Align::Center);
+            }
         }
         if !self.won {
             let (x, y) = node_pos(l, self.cursor);
@@ -541,27 +562,33 @@ impl Scene {
             ui::work_panel(goal, theme, false);
         }
         let muted = if theme == Theme::Play { INK_SOFT } else { theme.muted() };
-        ctx.fonts.draw(ctx.t(T::GracefulGoal), goal.x + goal.width / 2.0, goal.y + 20.0, 15.0, muted, Align::Center);
         let found = self.found();
         let m = l.m() as usize;
         let cols = m.min(5);
         let rows = m.div_ceil(cols);
         let (cw, ch, gap) = (34.0, 28.0, 6.0);
         let top = goal.y + 38.0 + if rows == 1 { 14.0 } else { 0.0 };
-        for d in 1..=m {
+        let badge_rect = |d: usize| {
             let (col, row) = ((d - 1) % cols, (d - 1) / cols);
             let in_row = if row == rows - 1 { m - row * cols } else { cols };
             let row_w = in_row as f32 * cw + (in_row as f32 - 1.0) * gap;
             let x = goal.x + (goal.width - row_w) / 2.0 + col as f32 * (cw + gap);
-            let r = rect(x, top + row as f32 * (ch + gap), cw, ch);
-            let on = found.contains(&(d as u32));
-            if on {
+            rect(x, top + row as f32 * (ch + gap), cw, ch)
+        };
+        for d in 1..=m {
+            let r = badge_rect(d);
+            if found.contains(&(d as u32)) {
                 rounded(r, if theme == Theme::Play { 14.0 } else { 4.0 }, MINT);
-                ctx.fonts.draw(&d.to_string(), r.x + cw / 2.0, r.y + ch / 2.0, 16.0, PAPER, Align::Center);
             } else {
                 rounded_outline(r, if theme == Theme::Play { 14.0 } else { 4.0 }, 1.5, fade(muted, 0.5));
-                ctx.fonts.draw(&d.to_string(), r.x + cw / 2.0, r.y + ch / 2.0, 16.0, fade(muted, 0.7), Align::Center);
             }
+        }
+        ctx.fonts.draw(ctx.t(T::GracefulGoal), goal.x + goal.width / 2.0, goal.y + 20.0, 15.0, muted, Align::Center);
+        for d in 1..=m {
+            let r = badge_rect(d);
+            let on = found.contains(&(d as u32));
+            let ink = if on { PAPER } else { fade(muted, 0.7) };
+            ctx.fonts.draw(&d.to_string(), r.x + cw / 2.0, r.y + ch / 2.0, 16.0, ink, Align::Center);
         }
         let area = rect(PANEL_X + 6.0, 200.0, W - PANEL_X - 30.0, 150.0);
         let labels = &self.labels;
@@ -581,10 +608,20 @@ impl Scene {
     }
 }
 
+fn art_solution(level: usize) -> &'static [u32] {
+    static SOLUTIONS: [std::sync::OnceLock<Vec<u32>>; LEVELS.len()] =
+        [const { std::sync::OnceLock::new() }; LEVELS.len()];
+    let index = level.min(LEVELS.len() - 1);
+    SOLUTIONS[index].get_or_init(|| {
+        let l = &LEVELS[index];
+        solve(l, &l.start()).unwrap_or_default()
+    })
+}
+
 /// A labelled tree for cards and previews, drawn in `r`.
 pub fn art(ctx: &Ctx, r: Rectangle, level: usize) {
     let l = &LEVELS[level.min(LEVELS.len() - 1)];
-    let labels = solve(l, &l.start()).unwrap_or_default();
+    let labels = art_solution(level);
     let pos = |i: usize| {
         let (x, y) = l.nodes[i];
         (r.x + 18.0 + x / 4.0 * (r.width - 36.0), r.y + 16.0 + y / 3.0 * (r.height - 32.0))
@@ -597,6 +634,9 @@ pub fn art(ctx: &Ctx, r: Rectangle, level: usize) {
     for (i, v) in labels.iter().enumerate() {
         let (x, y) = pos(i);
         circle(x, y, s, FRIENDS[*v as usize % FRIENDS.len()]);
+    }
+    for (i, v) in labels.iter().enumerate() {
+        let (x, y) = pos(i);
         ctx.fonts.draw(&v.to_string(), x, y, s * 1.1, PAPER, Align::Center);
     }
 }

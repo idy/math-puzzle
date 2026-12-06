@@ -7,6 +7,22 @@ use crate::i18n::T;
 use crate::text::Align;
 use crate::ui::{self, Btn, Ctx};
 use qrcodegen::{QrCode, QrCodeEcc};
+use raylib_sys::{self as ffi, Color};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+thread_local! {
+    static QR_TEXTURES: RefCell<HashMap<&'static str, ffi::Texture2D>> = RefCell::new(HashMap::new());
+}
+
+/// Releases cached QR code textures before `CloseWindow`.
+pub fn shutdown() {
+    QR_TEXTURES.with(|cache| {
+        for (_, tex) in cache.borrow_mut().drain() {
+            unsafe { ffi::UnloadTexture(tex) };
+        }
+    });
+}
 
 pub struct Source {
     pub name: T,
@@ -73,27 +89,86 @@ pub fn qr(url: &str) -> Vec<Vec<bool>> {
     }
 }
 
-fn draw_qr(modules: &[Vec<bool>], x: f32, y: f32, size: f32) {
+fn qr_texture(url: &'static str, modules: &[Vec<bool>]) -> Option<ffi::Texture2D> {
+    if modules.is_empty() || !unsafe { ffi::IsWindowReady() } {
+        return None;
+    }
+    QR_TEXTURES.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(&tex) = cache.get(url) {
+            return Some(tex);
+        }
+        let n = modules.len();
+        let mut pixels = vec![PAPER; n * n];
+        for (row, line) in modules.iter().enumerate() {
+            for (col, &dark) in line.iter().enumerate() {
+                if dark {
+                    pixels[row * n + col] = INK;
+                }
+            }
+        }
+        let img = ffi::Image {
+            data: pixels.as_mut_ptr().cast(),
+            width: n as i32,
+            height: n as i32,
+            mipmaps: 1,
+            format: ffi::PixelFormat::PIXELFORMAT_UNCOMPRESSED_R8G8B8A8 as i32,
+        };
+        let tex = unsafe { ffi::LoadTextureFromImage(img) };
+        if tex.id == 0 {
+            return None;
+        }
+        unsafe {
+            ffi::SetTextureFilter(tex, ffi::TextureFilter::TEXTURE_FILTER_POINT as i32);
+            ffi::SetTextureWrap(tex, ffi::TextureWrap::TEXTURE_WRAP_CLAMP as i32);
+        }
+        cache.insert(url, tex);
+        Some(tex)
+    })
+}
+
+fn draw_qr(url: &'static str, modules: &[Vec<bool>], x: f32, y: f32, size: f32) {
     panel(rect(x - 10.0, y - 10.0, size + 20.0, size + 20.0), 12.0, PAPER);
+    if let Some(tex) = qr_texture(url, modules) {
+        let src = rect(0.0, 0.0, tex.width as f32, tex.height as f32);
+        let dst = rect(x, y, size, size);
+        unsafe { ffi::DrawTexturePro(tex, src, dst, v(0.0, 0.0), 0.0, Color { r: 255, g: 255, b: 255, a: 255 }) };
+        return;
+    }
     let n = modules.len().max(1) as f32;
     let m = size / n;
     for (row, line) in modules.iter().enumerate() {
         for (col, dark) in line.iter().enumerate() {
             if *dark {
-                raylib_draw_square(x + col as f32 * m, y + row as f32 * m, m);
+                fill_rect(rect(x + col as f32 * m, y + row as f32 * m, m + 0.3, m + 0.3), INK);
             }
         }
     }
 }
 
-fn raylib_draw_square(x: f32, y: f32, m: f32) {
-    unsafe { raylib_sys::DrawRectangleRec(rect(x, y, m + 0.3, m + 0.3), INK) };
+/// Opaque inner band covered by the Source card once its entrance animation has
+/// settled; underlying elements strictly inside it are invisible.
+pub fn occluded_rect(theme: ui::Theme, age: f32) -> Option<raylib_sys::Rectangle> {
+    if age < 0.3 {
+        return None;
+    }
+    let radius = if theme == ui::Theme::Play { 22.0 } else { 8.0 };
+    Some(rect(W / 2.0 - 290.0, H / 2.0 - 214.0 + radius, 580.0, 404.0 - 2.0 * radius))
 }
 
 /// Draws the card; `age` animates it in.
 pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
     let k = ease_out_back((age / 0.3).min(1.0));
-    unsafe { raylib_sys::DrawRectangleRec(rect(0.0, 0.0, W, H), fade(INK, 0.45 * (age / 0.2).min(1.0))) };
+    let scrim = fade(INK, 0.45 * (age / 0.2).min(1.0));
+    if let Some(occ) = occluded_rect(ctx.theme, age) {
+        // Hollow out the scrim behind the opaque card to avoid full-screen overdraw.
+        fill_rect(rect(0.0, 0.0, W, occ.y), scrim);
+        fill_rect(rect(0.0, occ.y + occ.height, W, H - (occ.y + occ.height)), scrim);
+        fill_rect(rect(0.0, occ.y, occ.x, occ.height), scrim);
+        fill_rect(rect(occ.x + occ.width, occ.y, W - (occ.x + occ.width), occ.height), scrim);
+    } else {
+        fill_rect(rect(0.0, 0.0, W, H), scrim);
+    }
     with_transform(W / 2.0, H / 2.0, 0.0, k, k, || {
         let (x, y, w, h) = (-290.0, -214.0, 580.0, 404.0);
         let radius = if ctx.theme == ui::Theme::Play { 22.0 } else { 8.0 };
@@ -121,7 +196,7 @@ pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
         );
         let qs = 150.0;
         let (qx, qy) = (x + w - 26.0 - qs - 4.0, y + 84.0);
-        draw_qr(modules, qx, qy, qs);
+        draw_qr(src.url, modules, qx, qy, qs);
         ctx.fonts.draw(ctx.t(T::SourceScan), qx + qs / 2.0, qy + qs + 28.0, 17.0, ctx.theme.ink(), Align::Center);
         ctx.fonts.paragraph(
             src.short,

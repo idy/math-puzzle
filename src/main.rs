@@ -121,7 +121,10 @@ fn main() {
             splash();
         }
     }
-    let mut device_batch = KMS.then(|| Box::new(unsafe { ffi::rlLoadRenderBatch(24, 2048) }));
+    let mut device_batch = (KMS || profile_frames.is_some()).then(|| {
+        let (buffers, elements) = if KMS { (24, 4096) } else { (1, 8192) };
+        Box::new(unsafe { ffi::rlLoadRenderBatch(buffers, elements) })
+    });
     if let Some(batch) = &mut device_batch {
         unsafe { ffi::rlSetRenderBatchActive(batch.as_mut()) };
     }
@@ -169,16 +172,23 @@ fn main() {
         }
         let (offset, k) = view(canvas_w, canvas_h);
         fonts.begin_frame(k);
+        let (sw, sh) = unsafe { (ffi::GetRenderWidth() as f32, ffi::GetRenderHeight() as f32) };
+        let clipped = offset.x.abs() >= 1.0
+            || offset.y.abs() >= 1.0
+            || (canvas_w * k - sw).abs() >= 1.0
+            || (canvas_h * k - sh).abs() >= 1.0;
         unsafe {
             ffi::BeginDrawing();
             ffi::ClearBackground(gfx::rgb(0x2B2540));
             ffi::BeginMode2D(Camera2D { offset, target: Vector2 { x: 0.0, y: 0.0 }, rotation: 0.0, zoom: k });
-            ffi::BeginScissorMode(
-                offset.x as i32,
-                offset.y as i32,
-                (canvas_w * k).ceil() as i32,
-                (canvas_h * k).ceil() as i32,
-            );
+            if clipped {
+                ffi::BeginScissorMode(
+                    offset.x as i32,
+                    offset.y as i32,
+                    (canvas_w * k).ceil() as i32,
+                    (canvas_h * k).ceil() as i32,
+                );
+            }
         }
         match scene.as_str() {
             "cover" if capture.is_some() => {
@@ -189,14 +199,25 @@ fn main() {
                     time: 0.0,
                     show_hints: false,
                     theme: ui::Theme::Play,
+                    occluded: None,
                 };
                 app::draw_cover(&ctx, canvas_w);
             }
             "icon" if capture.is_some() => app::draw_icon(),
             _ => app.draw(&fonts, controls.swap_ab()),
         }
+        let batch_stats = profile_frames.and_then(|_| {
+            device_batch.as_ref().map(|batch| unsafe {
+                let count = batch.drawCounter.max(0) as usize;
+                let draws = std::slice::from_raw_parts(batch.draws, count);
+                let verts: usize = draws.iter().map(|d| d.vertexCount.max(0) as usize).sum();
+                (count, verts)
+            })
+        });
         unsafe {
-            ffi::EndScissorMode();
+            if clipped {
+                ffi::EndScissorMode();
+            }
             ffi::EndMode2D();
         }
         if let Some(path) = &capture {
@@ -217,7 +238,8 @@ fn main() {
             if warmup > 0 {
                 warmup -= 1;
             } else {
-                samples.push((work, frame_start.elapsed().as_secs_f64() * 1000.0));
+                let (draws, verts) = batch_stats.unwrap_or((0, 0));
+                samples.push((work, frame_start.elapsed().as_secs_f64() * 1000.0, draws, verts));
                 if samples.len() == limit {
                     report_profile(&samples, &scene);
                     break;
@@ -227,6 +249,8 @@ fn main() {
     }
     drop(app);
     drop(fonts);
+    source::shutdown();
+    gfx::shutdown();
     unsafe {
         if let Some(batch) = device_batch {
             ffi::rlSetRenderBatchActive(std::ptr::null_mut());
@@ -255,11 +279,22 @@ fn splash() {
     }
 }
 
-fn report_profile(samples: &[(f64, f64)], scene: &str) {
+fn report_profile(samples: &[(f64, f64, usize, usize)], scene: &str) {
     let mut work: Vec<_> = samples.iter().map(|sample| sample.0).collect();
     let mut frame: Vec<_> = samples.iter().map(|sample| sample.1).collect();
+    let w_avg = work.iter().sum::<f64>() / work.len() as f64;
+    let f_avg = frame.iter().sum::<f64>() / frame.len() as f64;
+    let draws = samples.iter().map(|sample| sample.2).max().unwrap_or(0);
+    let verts = samples.iter().map(|sample| sample.3).max().unwrap_or(0);
     work.sort_by(f64::total_cmp);
     frame.sort_by(f64::total_cmp);
     let p95 = (samples.len() * 95).div_ceil(100) - 1;
-    println!("{scene}: {} frames, work p95 {:.2} ms, paced frame p95 {:.2} ms", samples.len(), work[p95], frame[p95],);
+    let worst = *frame.last().unwrap_or(&0.0);
+    let fps = if f_avg > 0.0 { 1000.0 / f_avg } else { 0.0 };
+    println!(
+        "{scene}: {} frames, work avg {w_avg:.2} p95 {:.2} ms, paced frame avg {f_avg:.2} p95 {:.2} worst {worst:.2} ms ({fps:.1} fps), {draws} draws, {verts} verts",
+        samples.len(),
+        work[p95],
+        frame[p95],
+    );
 }

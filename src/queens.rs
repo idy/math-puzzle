@@ -445,16 +445,16 @@ impl Scene {
             for x in 0..n {
                 let r = rect(ox + x as f32 * c, oy + y as f32 * c, c, c);
                 let base = if (x + y) % 2 == 0 { light } else { dark };
-                unsafe { ffi::DrawRectangleRec(r, base) };
+                fill_rect(r, base);
                 let bit = 1u64 << (y * n + x);
                 if l.goal == Goal::Cover {
                     if guard & bit != 0 {
-                        unsafe { ffi::DrawRectangleRec(r, fade(MINT, 0.32)) };
+                        fill_rect(r, fade(MINT, 0.32));
                     } else {
                         circle(r.x + c / 2.0, r.y + c / 2.0, c * 0.08, fade(CORAL, 0.8));
                     }
                 } else if attacked & bit != 0 {
-                    unsafe { ffi::DrawRectangleRec(r, fade(CORAL, 0.13)) };
+                    fill_rect(r, fade(CORAL, 0.13));
                 }
             }
         }
@@ -566,11 +566,7 @@ impl Scene {
 }
 
 fn tri(a: ffi::Vector2, b: ffi::Vector2, c: ffi::Vector2, color: Color) {
-    // One of the two windings survives back-face culling.
-    unsafe {
-        ffi::DrawTriangle(a, b, c, color);
-        ffi::DrawTriangle(a, c, b, color);
-    }
+    triangle(a, b, c, color);
 }
 
 /// A queen's crown `s` wide, centred on (x, y).
@@ -609,7 +605,7 @@ pub fn art(r: raylib_sys::Rectangle, level: usize) {
     for y in 0..n {
         for x in 0..n {
             let color = if (x + y) % 2 == 0 { rgb(0xFFF3DC) } else { rgb(0xF6D39A) };
-            unsafe { ffi::DrawRectangleRec(rect(ox + x as f32 * c, oy + y as f32 * c, c, c), color) };
+            fill_rect(rect(ox + x as f32 * c, oy + y as f32 * c, c, c), color);
         }
     }
     for q in queens {
