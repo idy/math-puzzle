@@ -412,6 +412,9 @@ impl Scene {
     fn draw_board(&self, ctx: &Ctx, board: Rectangle, pitch: f32, fits: bool) {
         let frame = rect(20.0, 129.0, 406.0, 270.0);
         ui::work_panel(frame, ctx.theme, !self.tray);
+        if ctx.occludes(board) {
+            return;
+        }
         let index = self.occupancy();
         rounded(board, 0.0, ctx.theme.bg());
         let grid = fade(ctx.theme.muted(), 0.29);
@@ -435,11 +438,9 @@ impl Scene {
             if let Some(pose) = piece.pose {
                 let position = (board.x + pose.column as f32 * pitch, board.y + pose.row as f32 * pitch);
                 draw_piece(&piece.orientations[pose.orientation as usize], position, pitch, self.color(piece), false);
-                let (column, row) = cells_at(piece, pose).next().expect("piece has cells");
-                let label = piece.label.to_string();
-                let center = (board.x + (column as f32 + 0.5) * pitch, board.y + (row as f32 + 0.5) * pitch);
-                ctx.fonts.draw(&label, center.0, center.1, 14.0, INK, Align::Center);
                 if piece.fixed {
+                    let (column, row) = cells_at(piece, pose).next().expect("piece has cells");
+                    let center = (board.x + (column as f32 + 0.5) * pitch, board.y + (row as f32 + 0.5) * pitch);
                     circle(center.0 + pitch * 0.27, center.1 - pitch * 0.27, 2.5, INK);
                 }
             }
@@ -454,6 +455,13 @@ impl Scene {
             let (left, top) = (board.x + self.cursor.0 as f32 * pitch, board.y + self.cursor.1 as f32 * pitch);
             rounded_outline(rect(left + 3.0, top + 3.0, pitch - 6.0, pitch - 6.0), 3.0, 2.5, ctx.theme.accent());
         }
+        for piece in &self.pieces {
+            if let Some(pose) = piece.pose {
+                let (column, row) = cells_at(piece, pose).next().expect("piece has cells");
+                let center = (board.x + (column as f32 + 0.5) * pitch, board.y + (row as f32 + 0.5) * pitch);
+                ctx.fonts.draw(&piece.label.to_string(), center.0, center.1, 14.0, INK, Align::Center);
+            }
+        }
     }
 
     fn color(&self, piece: &Piece) -> Color {
@@ -466,7 +474,9 @@ impl Scene {
 
     fn draw_tray(&self, ctx: &Ctx) {
         ui::work_panel(rect(440.0, 129.0, 180.0, 270.0), ctx.theme, self.tray);
-        ctx.fonts.draw(ctx.t(T::TileTray), 454.0, 150.0, 18.0, ctx.theme.ink(), Align::Left);
+        if ctx.occludes(rect(450.0, 140.0, 159.0, 246.0)) {
+            return;
+        }
         for (index, piece) in self.pieces.iter().enumerate() {
             let (left, top) =
                 (452.0 + (index % TRAY_COLUMNS) as f32 * 53.0, 168.0 + (index / TRAY_COLUMNS) as f32 * 44.0);
@@ -487,6 +497,12 @@ impl Scene {
                 if inactive { fade(color, 0.26) } else { color },
                 false,
             );
+        }
+        ctx.fonts.draw(ctx.t(T::TileTray), 454.0, 150.0, 18.0, ctx.theme.ink(), Align::Left);
+        for (index, piece) in self.pieces.iter().enumerate() {
+            let (left, top) =
+                (452.0 + (index % TRAY_COLUMNS) as f32 * 53.0, 168.0 + (index / TRAY_COLUMNS) as f32 * 44.0);
+            let inactive = piece.pose.is_some() || self.held.is_some_and(|held| held.index == index);
             ctx.fonts.draw(
                 &piece.label.to_string(),
                 left + 9.0,
@@ -509,6 +525,28 @@ fn dimensions(cells: &[(i32, i32)]) -> (f32, f32) {
 fn draw_piece(cells: &[(i32, i32)], origin: (f32, f32), pitch: f32, color: Color, ghost: bool) {
     let inset = (pitch * 0.07).clamp(0.5, 2.0);
     let fill = if ghost { fade(color, 0.55) } else { color };
+    if !ghost && inset <= 0.8 {
+        // Sharp-cornered mini-pieces: merge contiguous horizontal runs without
+        // overlapping translucent fills.
+        for &(column, row) in cells {
+            if !cells.contains(&(column - 1, row)) {
+                let mut end = column;
+                while cells.contains(&(end + 1, row)) {
+                    end += 1;
+                }
+                let left = origin.0 + column as f32 * pitch + inset;
+                let top = origin.1 + row as f32 * pitch + inset;
+                let width = (end - column + 1) as f32 * pitch - 2.0 * inset;
+                fill_rect(rect(left, top, width, pitch - 2.0 * inset), fill);
+            }
+            if cells.contains(&(column, row + 1)) {
+                let left = origin.0 + column as f32 * pitch + inset;
+                let top = origin.1 + (row + 1) as f32 * pitch - inset;
+                fill_rect(rect(left, top, pitch - 2.0 * inset, inset * 2.0), fill);
+            }
+        }
+        return;
+    }
     for &(column, row) in cells {
         let (left, top) = (origin.0 + column as f32 * pitch, origin.1 + row as f32 * pitch);
         let tile = rect(left + inset, top + inset, pitch - 2.0 * inset, pitch - 2.0 * inset);
@@ -526,9 +564,17 @@ fn draw_piece(cells: &[(i32, i32)], origin: (f32, f32), pitch: f32, color: Color
     }
 }
 
+type PieceGroup = (char, Vec<(i32, i32)>);
+
+fn art_groups(level: usize) -> &'static [PieceGroup] {
+    static GROUPS: [std::sync::OnceLock<Vec<PieceGroup>>; LEVELS.len()] =
+        [const { std::sync::OnceLock::new() }; LEVELS.len()];
+    GROUPS[level].get_or_init(|| parse_layout(&LEVELS[level]))
+}
+
 pub fn art(area: Rectangle, level: usize) {
     let config = &LEVELS[level];
-    let groups = parse_layout(config);
+    let groups = art_groups(level);
     let (cols, rows) = (config.layout[0].len() as f32, config.layout.len() as f32);
     let pitch = ((area.width - 22.0) / cols).min((area.height - 24.0) / rows).floor();
     let (left, top) = (area.x + (area.width - cols * pitch) / 2.0, area.y + (area.height - rows * pitch) / 2.0);

@@ -104,9 +104,7 @@ impl Fx {
             let alpha = ((p.life - p.age) / 0.3).clamp(0.0, 1.0);
             if p.confetti {
                 let wobble = (p.age * 9.0 + p.size).cos().abs().max(0.2);
-                with_transform(p.x, p.y, p.rot, wobble, 1.0, || {
-                    rounded(rect(-p.size / 2.0, -p.size * 0.35, p.size, p.size * 0.7), 1.5, fade(p.color, alpha));
-                });
+                rect_rot(p.x, p.y, p.size * wobble, p.size * 0.7, p.rot, fade(p.color, alpha));
             } else {
                 star(p.x, p.y, p.size * (1.0 - p.age / p.life * 0.5), fade(p.color, alpha));
             }
