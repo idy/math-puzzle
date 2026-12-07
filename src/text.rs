@@ -1,5 +1,6 @@
 //! UI text in game-canvas coordinates and the two hand-lettered title faces.
 
+use crate::gfx;
 use crate::i18n::{self, tr, Lang, T};
 use raylib_sys::{self as ffi, Color, Font, Vector2};
 use rayui::paint::Painter;
@@ -115,6 +116,17 @@ impl Fonts {
     }
 
     pub fn draw(&self, text: &str, x: f32, cy: f32, size: f32, color: Color, align: Align) {
+        if gfx::untransformed() {
+            let w = self.width(text, size);
+            let x0 = match align {
+                Align::Left => x,
+                Align::Center => x - w / 2.0,
+                Align::Right => x - w,
+            };
+            if gfx::off_canvas(x0, cy - size, x0 + w, cy + size) {
+                return;
+            }
+        }
         let mut painter = self.painter.borrow_mut();
         let weight = Self::weight(size);
         match align {

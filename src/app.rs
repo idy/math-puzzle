@@ -560,7 +560,7 @@ impl App {
     pub fn draw(&self, fonts: &Fonts, swap_ab: bool) {
         let theme = self.theme();
         let occluded = match &self.overlay {
-            Some(Overlay::Source(_, age)) => source::occluded_rect(theme, *age),
+            Some(Overlay::Source(_, age)) => source::cover(theme, *age),
             _ => None,
         };
         let ctx = Ctx {
@@ -613,41 +613,53 @@ impl App {
             let y = 144.0 - lift;
             let card = rect(x, y, cw, ch);
             let theme = puzzle.card_theme();
-            panel(card, 20.0, theme.surface());
-            if selected {
+            // Each part is skipped once the Source card, popping in, hides it:
+            // the panel with its shadow, the outline, the art, the text, the
+            // stars and the medal swinging over the corner.
+            let shows = |r| !ctx.occludes(r);
+            if shows(rect(x, y, cw, ch + 5.0)) {
+                panel(card, 20.0, theme.surface());
+            }
+            if selected && shows(rect(x - 8.0, y - 8.0, cw + 16.0, ch + 16.0)) {
                 rounded_outline(rect(x - 4.0, y - 4.0, cw + 8.0, ch + 8.0), 24.0, 4.0, puzzle.color());
             }
             let art = rect(x + 10.0, y + 10.0, cw - 20.0, 116.0);
-            match puzzle {
-                Puzzle::Ruler => card_ruler(ctx, art),
-                Puzzle::Poly => card_poly(ctx, art),
-                Puzzle::Tiling => tiling::art(art, 2),
-                Puzzle::Magic => {
-                    rounded(art, 14.0, mix(GRAPE, PAPER, 0.85));
-                    magic::art(ctx, art, 0);
-                }
-                Puzzle::Queens => {
-                    rounded(art, 14.0, rgb(0xD5E2DA));
-                    queens::art(art, 2);
-                }
-                Puzzle::Graceful => {
-                    rounded(art, 14.0, Theme::Expert.bg());
-                    graceful::art(ctx, art, 5);
+            if shows(rect(art.x - 8.0, art.y - 8.0, art.width + 16.0, art.height + 16.0)) {
+                match puzzle {
+                    Puzzle::Ruler => card_ruler(ctx, art),
+                    Puzzle::Poly => card_poly(ctx, art),
+                    Puzzle::Tiling => tiling::art(art, 2),
+                    Puzzle::Magic => {
+                        rounded(art, 14.0, mix(GRAPE, PAPER, 0.85));
+                        magic::art(ctx, art, 0);
+                    }
+                    Puzzle::Queens => {
+                        rounded(art, 14.0, rgb(0xD5E2DA));
+                        queens::art(art, 2);
+                    }
+                    Puzzle::Graceful => {
+                        rounded(art, 14.0, Theme::Expert.bg());
+                        graceful::art(ctx, art, 5);
+                    }
                 }
             }
-            ctx.fonts.draw(ctx.t(puzzle.name()), x + cw / 2.0, y + 148.0, 22.0, theme.ink(), Align::Center);
-            ctx.fonts.paragraph(
-                ctx.t(puzzle.blurb()),
-                x + cw / 2.0,
-                y + 166.0,
-                14.0,
-                cw - 28.0,
-                theme.muted(),
-                Align::Center,
-            );
+            if shows(rect(x, y + 130.0, cw, ch - 130.0)) {
+                ctx.fonts.draw(ctx.t(puzzle.name()), x + cw / 2.0, y + 148.0, 22.0, theme.ink(), Align::Center);
+                ctx.fonts.paragraph(
+                    ctx.t(puzzle.blurb()),
+                    x + cw / 2.0,
+                    y + 166.0,
+                    14.0,
+                    cw - 28.0,
+                    theme.muted(),
+                    Align::Center,
+                );
+            }
             let done: Vec<bool> = (0..puzzle.levels()).map(|k| self.progress.is_done(puzzle.id(), k)).collect();
-            star_badge(ctx, x + cw / 2.0, y + ch - 20.0, &done, theme);
-            if done.iter().all(|d| *d) {
+            if shows(rect(x - 20.0, y + ch - 36.0, cw + 40.0, 34.0)) {
+                star_badge(ctx, x + cw / 2.0, y + ch - 20.0, &done, theme);
+            }
+            if done.iter().all(|d| *d) && shows(rect(x + cw - 38.0, y + 6.0, 48.0, 56.0)) {
                 medal(x + cw - 14.0, y + 14.0, ctx.time + i as f32);
             }
         }
