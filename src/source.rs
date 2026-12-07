@@ -146,21 +146,38 @@ fn draw_qr(url: &'static str, modules: &[Vec<bool>], x: f32, y: f32, size: f32) 
     }
 }
 
-/// Opaque inner band covered by the Source card once its entrance animation has
-/// settled; underlying elements strictly inside it are invisible.
-pub fn occluded_rect(theme: ui::Theme, age: f32) -> Option<raylib_sys::Rectangle> {
-    if age < 0.3 {
+/// The card in its own coordinates, centred on the canvas: (x, y, w, h).
+const CARD: (f32, f32, f32, f32) = (-290.0, -214.0, 580.0, 404.0);
+
+fn radius(theme: ui::Theme) -> f32 {
+    if theme == ui::Theme::Play {
+        22.0
+    } else {
+        8.0
+    }
+}
+
+/// How large the card is `age` seconds after it opens: it pops in over 0.3 s.
+fn scale(age: f32) -> f32 {
+    ease_out_back((age / 0.3).min(1.0))
+}
+
+/// What the opaque card hides of the screen beneath it, from its first
+/// frames as it pops in, so that screen can skip drawing what cannot show.
+pub fn cover(theme: ui::Theme, age: f32) -> Option<ui::Cover> {
+    let k = scale(age);
+    if k <= 0.05 {
         return None;
     }
-    let radius = if theme == ui::Theme::Play { 22.0 } else { 8.0 };
-    Some(rect(W / 2.0 - 290.0, H / 2.0 - 214.0 + radius, 580.0, 404.0 - 2.0 * radius))
+    let (x, y, w, h) = CARD;
+    Some(ui::Cover::rounded(rect(W / 2.0 + x * k, H / 2.0 + y * k, w * k, h * k), radius(theme) * k))
 }
 
 /// Draws the card; `age` animates it in.
 pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
-    let k = ease_out_back((age / 0.3).min(1.0));
+    let k = scale(age);
     let scrim = fade(INK, 0.45 * (age / 0.2).min(1.0));
-    if let Some(occ) = occluded_rect(ctx.theme, age) {
+    if let Some(occ) = cover(ctx.theme, age).map(|cover| cover.wide) {
         // Hollow out the scrim behind the opaque card to avoid full-screen overdraw.
         fill_rect(rect(0.0, 0.0, W, occ.y), scrim);
         fill_rect(rect(0.0, occ.y + occ.height, W, H - (occ.y + occ.height)), scrim);
@@ -169,13 +186,27 @@ pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
     } else {
         fill_rect(rect(0.0, 0.0, W, H), scrim);
     }
+    // The frame Y is pressed the card has no size yet.
+    if k <= 0.001 {
+        ui::hints(ctx, &[(Btn::B, ctx.t(T::HintClose))]);
+        return;
+    }
     with_transform(W / 2.0, H / 2.0, 0.0, k, k, || {
-        let (x, y, w, h) = (-290.0, -214.0, 580.0, 404.0);
-        let radius = if ctx.theme == ui::Theme::Play { 22.0 } else { 8.0 };
+        let (x, y, w, h) = CARD;
+        let radius = radius(ctx.theme);
         let header = if ctx.theme == ui::Theme::Play { SUN } else { ctx.theme.accent() };
         panel(rect(x, y, w, h), radius, if ctx.theme == ui::Theme::Play { CREAM } else { ctx.theme.surface() });
         rounded(rect(x, y, w, 52.0), radius, header);
         rounded(rect(x, y + 30.0, w, 22.0), 0.0, header);
+        let qs = 150.0;
+        let (qx, qy) = (x + w - 26.0 - qs - 4.0, y + 84.0);
+        draw_qr(src.url, modules, qx, qy, qs);
+        // Under half its size, in the first two frames of the pop-in, the
+        // card's text is too small to read but would cost as many vertices
+        // as the screen beneath; it comes in with the next frame.
+        if k < 0.5 {
+            return;
+        }
         let title_ink = if ctx.theme == ui::Theme::Studio { PAPER } else { INK };
         ctx.fonts.draw(ctx.t(T::SourceTitle), x + 26.0, y + 26.0, 24.0, title_ink, Align::Left);
         let col = 330.0;
@@ -194,9 +225,6 @@ pub fn draw(ctx: &Ctx, src: &Source, modules: &[Vec<bool>], age: f32) {
             ctx.theme.muted(),
             Align::Left,
         );
-        let qs = 150.0;
-        let (qx, qy) = (x + w - 26.0 - qs - 4.0, y + 84.0);
-        draw_qr(src.url, modules, qx, qy, qs);
         ctx.fonts.draw(ctx.t(T::SourceScan), qx + qs / 2.0, qy + qs + 28.0, 17.0, ctx.theme.ink(), Align::Center);
         ctx.fonts.paragraph(
             src.short,

@@ -14,9 +14,42 @@ pub struct Ctx<'a> {
     /// False under an overlay card, which shows its own hints instead.
     pub show_hints: bool,
     pub theme: Theme,
-    /// Opaque inner band covered by a settled overlay card; items strictly
-    /// inside it are hidden and can be skipped.
-    pub occluded: Option<raylib_sys::Rectangle>,
+    /// Where an opaque overlay card hides the screen; items wholly inside
+    /// are skipped.
+    pub occluded: Option<Cover>,
+}
+
+/// The part of the screen an opaque rounded card hides: everything inside
+/// its rectangle except the four corner squares its radius rounds off,
+/// which is the union of a wide band and a tall band.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Cover {
+    pub wide: raylib_sys::Rectangle,
+    pub tall: raylib_sys::Rectangle,
+}
+
+impl Cover {
+    /// The cover of a card `r` with corner `radius`, kept 1 unit inside its
+    /// antialiased edge.
+    pub fn rounded(r: raylib_sys::Rectangle, radius: f32) -> Cover {
+        let r = rect(r.x + 1.0, r.y + 1.0, r.width - 2.0, r.height - 2.0);
+        Cover {
+            wide: rect(r.x, r.y + radius, r.width, r.height - 2.0 * radius),
+            tall: rect(r.x + radius, r.y, r.width - 2.0 * radius, r.height),
+        }
+    }
+
+    pub fn hides(&self, r: raylib_sys::Rectangle) -> bool {
+        let inside = |o: raylib_sys::Rectangle| {
+            o.width > 0.0
+                && o.height > 0.0
+                && r.x >= o.x
+                && r.y >= o.y
+                && r.x + r.width <= o.x + o.width
+                && r.y + r.height <= o.y + o.height
+        };
+        inside(self.wide) || inside(self.tall)
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,8 +126,7 @@ impl Ctx<'_> {
     }
 
     pub fn occludes(&self, r: raylib_sys::Rectangle) -> bool {
-        let Some(o) = self.occluded else { return false };
-        r.x >= o.x && r.y >= o.y && r.x + r.width <= o.x + o.width && r.y + r.height <= o.y + o.height
+        self.occluded.is_some_and(|cover| cover.hides(r))
     }
 }
 

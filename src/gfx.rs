@@ -7,7 +7,7 @@
 //! Panfrost) stay well inside the 60 FPS dynamic-vertex budget.
 
 use raylib_sys::{self as ffi, Color, Rectangle, Vector2};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 pub const W: f32 = 640.0;
 pub const H: f32 = 480.0;
@@ -50,6 +50,41 @@ pub fn v(x: f32, y: f32) -> Vector2 {
 
 pub fn rect(x: f32, y: f32, w: f32, h: f32) -> Rectangle {
     Rectangle { x, y, width: w, height: h }
+}
+
+// Off-canvas culling: a shape wholly outside the canvas, such as the far
+// side of a title card peeking in at the edge, still costs the GPU its
+// vertices. Outside `with_transform` shapes are drawn in canvas coordinates,
+// so the ones that cannot show are skipped.
+thread_local! {
+    static CANVAS: Cell<(f32, f32)> = const { Cell::new((W, H)) };
+    static TRANSFORMS: Cell<u32> = const { Cell::new(0) };
+}
+
+/// Sets the canvas size shapes are culled against: 640×480 unless a capture
+/// draws a wider one.
+pub fn set_canvas(w: f32, h: f32) {
+    CANVAS.with(|c| c.set((w, h)));
+}
+
+/// Whether drawing is in plain canvas coordinates, where culling applies.
+pub fn untransformed() -> bool {
+    TRANSFORMS.with(Cell::get) == 0
+}
+
+/// Whether a shape within (x0, y0)–(x1, y1) cannot reach the canvas. The
+/// 2-unit margin keeps antialiased edges just outside it.
+pub fn off_canvas(x0: f32, y0: f32, x1: f32, y1: f32) -> bool {
+    const MARGIN: f32 = 2.0;
+    if !untransformed() {
+        return false;
+    }
+    let (w, h) = CANVAS.with(Cell::get);
+    x1 < -MARGIN || y1 < -MARGIN || x0 > w + MARGIN || y0 > h + MARGIN
+}
+
+fn rect_off_canvas(r: &Rectangle, grow: f32) -> bool {
+    off_canvas(r.x - grow, r.y - grow, r.x + r.width + grow, r.y + r.height + grow)
 }
 
 // ---------------------------------------------------------------------------
@@ -424,7 +459,7 @@ fn roundness(r: &Rectangle, radius: f32) -> f32 {
 
 /// Solid axis-aligned rectangle batched in `RL_QUADS`.
 pub fn fill_rect(r: Rectangle, c: Color) {
-    if r.width <= 0.0 || r.height <= 0.0 || c.a == 0 {
+    if r.width <= 0.0 || r.height <= 0.0 || c.a == 0 || rect_off_canvas(&r, 0.0) {
         return;
     }
     if with_atlas(|atlas| unsafe {
@@ -444,7 +479,8 @@ pub fn fill_rect(r: Rectangle, c: Color) {
 
 /// A solid rectangle centered at `(cx, cy)` and rotated clockwise by `deg`.
 pub fn rect_rot(cx: f32, cy: f32, w: f32, h: f32, deg: f32, c: Color) {
-    if w <= 0.0 || h <= 0.0 || c.a == 0 {
+    let reach = w.hypot(h) * 0.5;
+    if w <= 0.0 || h <= 0.0 || c.a == 0 || off_canvas(cx - reach, cy - reach, cx + reach, cy + reach) {
         return;
     }
     if with_atlas(|atlas| unsafe {
@@ -474,7 +510,9 @@ pub fn rect_rot(cx: f32, cy: f32, w: f32, h: f32, deg: f32, c: Color) {
 
 /// A single filled triangle batched in `RL_QUADS`; vertex winding is normalized.
 pub fn triangle(a: Vector2, b: Vector2, c: Vector2, color: Color) {
-    if color.a == 0 {
+    if color.a == 0
+        || off_canvas(a.x.min(b.x).min(c.x), a.y.min(b.y).min(c.y), a.x.max(b.x).max(c.x), a.y.max(b.y).max(c.y))
+    {
         return;
     }
     let cross = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
@@ -499,7 +537,7 @@ pub fn triangle(a: Vector2, b: Vector2, c: Vector2, color: Color) {
 }
 
 pub fn rounded(r: Rectangle, radius: f32, c: Color) {
-    if r.width <= 0.0 || r.height <= 0.0 || c.a == 0 {
+    if r.width <= 0.0 || r.height <= 0.0 || c.a == 0 || rect_off_canvas(&r, 0.0) {
         return;
     }
     let rad = radius.min(r.width * 0.5).min(r.height * 0.5).max(0.0);
@@ -697,7 +735,7 @@ unsafe fn emit_rounded_7quad(r: Rectangle, rad: f32) {
 /// geometry (inner radius = `radius`, outer radius = `radius + thick`),
 /// batched in `RL_QUADS`.
 pub fn rounded_outline(r: Rectangle, radius: f32, thick: f32, c: Color) {
-    if r.width <= 0.0 || r.height <= 0.0 || thick <= 0.0 || c.a == 0 {
+    if r.width <= 0.0 || r.height <= 0.0 || thick <= 0.0 || c.a == 0 || rect_off_canvas(&r, thick) {
         return;
     }
     let ri = radius.min(r.width * 0.5).min(r.height * 0.5).max(0.0);
@@ -816,7 +854,7 @@ pub fn panel(r: Rectangle, radius: f32, c: Color) {
 }
 
 pub fn circle(x: f32, y: f32, r: f32, c: Color) {
-    if r <= 0.0 || c.a == 0 {
+    if r <= 0.0 || c.a == 0 || off_canvas(x - r, y - r, x + r, y + r) {
         return;
     }
     if r <= 60.0
@@ -842,7 +880,7 @@ pub fn circle(x: f32, y: f32, r: f32, c: Color) {
 }
 
 pub fn ring(x: f32, y: f32, r: f32, thick: f32, c: Color) {
-    if r <= 0.0 || thick <= 0.0 || c.a == 0 {
+    if r <= 0.0 || thick <= 0.0 || c.a == 0 || off_canvas(x - r, y - r, x + r, y + r) {
         return;
     }
     let ri = (r - thick).max(0.0);
@@ -899,7 +937,11 @@ pub fn ring(x: f32, y: f32, r: f32, thick: f32, c: Color) {
 }
 
 pub fn line(x1: f32, y1: f32, x2: f32, y2: f32, thick: f32, c: Color) {
-    if thick <= 0.0 || c.a == 0 {
+    let half = thick * 0.5;
+    if thick <= 0.0
+        || c.a == 0
+        || off_canvas(x1.min(x2) - half, y1.min(y2) - half, x1.max(x2) + half, y1.max(y2) + half)
+    {
         return;
     }
     let (dx, dy) = (x2 - x1, y2 - y1);
@@ -937,7 +979,18 @@ pub fn stroke(x1: f32, y1: f32, x2: f32, y2: f32, thick: f32, c: Color) {
 
 /// A quadratic Bézier stroke batched as a connected `RL_QUADS` ribbon.
 pub fn quad_bezier(p0: Vector2, p1: Vector2, p2: Vector2, thick: f32, c: Color, segs: usize) {
-    if thick <= 0.0 || c.a == 0 || segs == 0 {
+    // The curve stays inside the triangle of its control points.
+    let half = thick * 0.5;
+    if thick <= 0.0
+        || c.a == 0
+        || segs == 0
+        || off_canvas(
+            p0.x.min(p1.x).min(p2.x) - half,
+            p0.y.min(p1.y).min(p2.y) - half,
+            p0.x.max(p1.x).max(p2.x) + half,
+            p0.y.max(p1.y).max(p2.y) + half,
+        )
+    {
         return;
     }
     if with_atlas(|atlas| unsafe {
@@ -1007,7 +1060,7 @@ pub fn dashed(x1: f32, y1: f32, x2: f32, y2: f32, thick: f32, dash: f32, c: Colo
 }
 
 pub fn gradient(r: Rectangle, top: Color, bottom: Color) {
-    if r.width <= 0.0 || r.height <= 0.0 || (top.a == 0 && bottom.a == 0) {
+    if r.width <= 0.0 || r.height <= 0.0 || (top.a == 0 && bottom.a == 0) || rect_off_canvas(&r, 0.0) {
         return;
     }
     if with_atlas(|atlas| unsafe {
@@ -1033,7 +1086,7 @@ pub fn gradient(r: Rectangle, top: Color, bottom: Color) {
 
 /// A five-pointed star centred on (x, y).
 pub fn star(x: f32, y: f32, r: f32, c: Color) {
-    if r <= 0.0 || c.a == 0 {
+    if r <= 0.0 || c.a == 0 || off_canvas(x - r, y - r, x + r, y + r) {
         return;
     }
     if r <= 64.0
@@ -1090,7 +1143,9 @@ pub fn face(x: f32, y: f32, s: f32, look: (f32, f32), mood: f32, blink: bool) {
     let my = y + s * 0.14;
     let w = s * 0.12;
     let bend = mood * s * 0.08;
-    quad_bezier(v(x - w, my), v(x, my + bend * 2.0), v(x + w, my), (s * 0.045).max(1.5), INK, 5);
+    // A smile a few pixels wide needs no more than three segments.
+    let segs = if w < 3.0 { 3 } else { 5 };
+    quad_bezier(v(x - w, my), v(x, my + bend * 2.0), v(x + w, my), (s * 0.045).max(1.5), INK, segs);
 }
 
 pub fn ease_out_cubic(t: f32) -> f32 {
@@ -1129,7 +1184,9 @@ pub fn with_transform(x: f32, y: f32, deg: f32, sx: f32, sy: f32, draw: impl FnO
         ffi::rlRotatef(deg, 0.0, 0.0, 1.0);
         ffi::rlScalef(sx.max(0.001), sy.max(0.001), 1.0);
     }
+    TRANSFORMS.with(|n| n.set(n.get() + 1));
     draw();
+    TRANSFORMS.with(|n| n.set(n.get() - 1));
     unsafe { ffi::rlPopMatrix() };
 }
 

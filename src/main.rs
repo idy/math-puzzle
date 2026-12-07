@@ -141,6 +141,7 @@ fn main() {
         "icon" if capture.is_some() => (240.0, 240.0),
         _ => (gfx::W, gfx::H),
     };
+    gfx::set_canvas(canvas_w, canvas_h);
     let zoom = view(canvas_w, canvas_h).1.max(1.0);
     let mut controls = input::Controls::new();
     let lang = i18n::Lang::from_env();

@@ -602,10 +602,11 @@ pub fn art(r: raylib_sys::Rectangle, level: usize) {
     let n = l.n;
     let c = ((r.height - 16.0) / n as f32).min((r.width - 16.0) / n as f32).floor();
     let (ox, oy) = (r.x + (r.width - c * n as f32) / 2.0, r.y + (r.height - c * n as f32) / 2.0);
+    // The light squares as one board-sized quad, the dark ones on top.
+    fill_rect(rect(ox, oy, c * n as f32, c * n as f32), rgb(0xFFF3DC));
     for y in 0..n {
-        for x in 0..n {
-            let color = if (x + y) % 2 == 0 { rgb(0xFFF3DC) } else { rgb(0xF6D39A) };
-            fill_rect(rect(ox + x as f32 * c, oy + y as f32 * c, c, c), color);
+        for x in (0..n).filter(|x| (x + y) % 2 == 1) {
+            fill_rect(rect(ox + x as f32 * c, oy + y as f32 * c, c, c), rgb(0xF6D39A));
         }
     }
     for q in queens {
