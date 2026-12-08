@@ -3,7 +3,7 @@
 
 use crate::app::{App, Puzzle, Screen};
 use crate::input::Input;
-use crate::{coins, tiling};
+use crate::{coins, packing, tiling};
 
 pub const SCENES: &[&str] = &[
     "title",
@@ -34,6 +34,9 @@ pub const SCENES: &[&str] = &[
     "dice",
     "dice-double",
     "dice-design",
+    "packing",
+    "packing-start",
+    "packing-expert",
     "cover",
     "icon",
 ];
@@ -214,6 +217,21 @@ pub fn setup(app: &mut App, scene: &str) {
             idle(app, 0.4);
             taps(app, "r a");
             idle(app, 0.3);
+        }
+        "packing" | "packing-expert" | "packing-start" => {
+            // Five squares at 2.707 with the middle one turned, or all seventeen.
+            let level = match scene {
+                "packing" => 1,
+                "packing-expert" => 3,
+                _ => chosen_level(1).min(packing::LEVELS.len() - 1),
+            };
+            app.start_level(Puzzle::Packing, level);
+            if scene != "packing-start" {
+                if let Screen::Packing(board) = &mut app.screen {
+                    board.show_reference(packing::LEVELS[level].squares);
+                }
+            }
+            idle(app, 0.6);
         }
         "poly-stress" => {
             app.start_level(Puzzle::Poly, 2);

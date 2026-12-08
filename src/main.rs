@@ -27,6 +27,7 @@ mod i18n;
 mod input;
 mod magic;
 mod music;
+mod packing;
 mod poly;
 mod queens;
 mod ruler;
