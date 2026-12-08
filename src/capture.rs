@@ -31,6 +31,9 @@ pub const SCENES: &[&str] = &[
     "graceful-expert",
     "coins",
     "coins-start",
+    "dice",
+    "dice-double",
+    "dice-design",
     "cover",
     "icon",
 ];
@@ -190,6 +193,27 @@ pub fn setup(app: &mut App, scene: &str) {
                 tap(app, "d");
             }
             idle(app, 0.4);
+        }
+        "dice" => {
+            // You take red; the fox answers with blue; the 36 pairs decide.
+            app.start_level(Puzzle::Dice, 0);
+            tap(app, "a");
+            idle(app, 4.6);
+            idle(app, 2.0);
+        }
+        "dice-double" => {
+            // The fox takes red; two blue dice beat two red ones.
+            app.start_level(Puzzle::Dice, 4);
+            taps(app, "r a");
+            idle(app, 4.6);
+            idle(app, 1.8);
+        }
+        "dice-design" => {
+            app.start_level(Puzzle::Dice, 5);
+            taps(app, "a l l l a");
+            idle(app, 0.4);
+            taps(app, "r a");
+            idle(app, 0.3);
         }
         "poly-stress" => {
             app.start_level(Puzzle::Poly, 2);
