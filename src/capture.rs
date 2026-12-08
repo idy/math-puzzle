@@ -3,7 +3,7 @@
 
 use crate::app::{App, Puzzle, Screen};
 use crate::input::Input;
-use crate::tiling;
+use crate::{coins, tiling};
 
 pub const SCENES: &[&str] = &[
     "title",
@@ -29,6 +29,8 @@ pub const SCENES: &[&str] = &[
     "queens-cover",
     "graceful",
     "graceful-expert",
+    "coins",
+    "coins-start",
     "cover",
     "icon",
 ];
@@ -175,6 +177,19 @@ pub fn setup(app: &mut App, scene: &str) {
                 board.restore(&tiling::reference_draft(level, 2));
             }
             idle(app, 0.6);
+        }
+        "coins" | "coins-start" => {
+            // Twelve coins: four against four, then the labels it leaves.
+            app.start_level(Puzzle::Coins, chosen_level(4).min(coins::LEVELS.len() - 1));
+            if scene == "coins" {
+                if let Screen::Coins(board) = &mut app.screen {
+                    board.stage(&[1, 2, 3, 4], &[5, 6, 7, 8]);
+                }
+                tap(app, "a");
+                idle(app, 1.6);
+                tap(app, "d");
+            }
+            idle(app, 0.4);
         }
         "poly-stress" => {
             app.start_level(Puzzle::Poly, 2);

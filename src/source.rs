@@ -78,6 +78,38 @@ pub const GRACEFUL: Source = Source {
     short: RULER.short,
 };
 
+pub const COINS: Source = Source {
+    name: T::CoinsSourceName,
+    by: T::CoinsSourceBy,
+    idea: T::CoinsSourceIdea,
+    url: "https://www.mathpuzzle.com/coin.html",
+    short: "mathpuzzle.com/coin.html",
+};
+
+pub const DICE: Source = Source {
+    name: T::DiceSourceName,
+    by: T::DiceSourceBy,
+    idea: T::DiceSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/39-Tournament%20Dice/mathgames_07_11_05.html",
+    short: "mathpuzzle.com · Tournament Dice",
+};
+
+pub const PACKING: Source = Source {
+    name: T::PackingSourceName,
+    by: T::PackingSourceBy,
+    idea: T::PackingSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/06-Square%20Packing/mathgames_12_01_03.html",
+    short: "mathpuzzle.com · Square Packing",
+};
+
+pub const ROLLING: Source = Source {
+    name: T::RollingSourceName,
+    by: T::RollingSourceBy,
+    idea: T::RollingSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/05-Multi-state%20Mazes/mathgames_11_24_03.html",
+    short: "mathpuzzle.com · Multi-state Mazes",
+};
+
 /// The QR modules for `url`, dark as true, row by row.
 pub fn qr(url: &str) -> Vec<Vec<bool>> {
     match QrCode::encode_text(url, QrCodeEcc::Medium) {
@@ -245,7 +277,7 @@ mod tests {
 
     #[test]
     fn sources_link_to_mathpuzzle_and_encode_as_qr() {
-        for s in [RULER, POLY, TILING, THREE_COLOR] {
+        for s in [RULER, POLY, TILING, THREE_COLOR, COINS, DICE, PACKING, ROLLING] {
             assert!(s.url.starts_with("https://www.mathpuzzle.com/"));
             let m = qr(s.url);
             assert!(m.len() >= 21 && m.iter().all(|r| r.len() == m.len()));

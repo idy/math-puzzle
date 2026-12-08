@@ -18,6 +18,7 @@
 
 mod app;
 mod capture;
+mod coins;
 mod fx;
 mod gfx;
 mod graceful;

@@ -38,6 +38,8 @@ pub const MINT: Color = rgb(0x4FCB9B);
 pub const SKY: Color = rgb(0x5EADF7);
 pub const GRAPE: Color = rgb(0xA184F5);
 pub const PINK: Color = rgb(0xFF92BF);
+/// Balance Detective's brass and gold.
+pub const GOLD: Color = rgb(0xF2A93B);
 pub const WOOD: Color = rgb(0xFFD98A);
 pub const WOOD_DARK: Color = rgb(0xE8B25A);
 
