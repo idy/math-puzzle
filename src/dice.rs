@@ -714,14 +714,14 @@ impl Scene {
             rounded(rect(x0 + k as f32 * s + 3.0, y0 - s + 3.0, s - 6.0, s - 6.0), 5.0, cf);
             rounded(rect(x0 - s + 3.0, y0 + k as f32 * s + 3.0, s - 6.0, s - 6.0), 5.0, ca);
         }
-        for row in 0..6 {
-            for col in 0..6 {
+        for (row, &mine) in a.iter().enumerate() {
+            for (col, &theirs) in f.iter().enumerate() {
                 let cell = rect(x0 + col as f32 * s + 1.0, y0 + row as f32 * s + 1.0, s - 2.0, s - 2.0);
                 let color = if row * 6 + col >= lit {
                     fade(muted, 0.12)
-                } else if a[row] > f[col] {
+                } else if mine > theirs {
                     ca
-                } else if f[col] > a[row] {
+                } else if theirs > mine {
                     cf
                 } else {
                     fade(muted, 0.35)
@@ -860,14 +860,13 @@ impl Scene {
             self.tray.draw(ctx, tray_area, true, |_| false, |_| GRAPE);
         }
         self.draw_graph(ctx, &self.arrows_live());
-        for d in 0..3 {
+        for (d, die) in self.dice.iter().enumerate() {
             ctx.fonts.draw(&set.name(ctx.lang, d), 56.0, y0 + d as f32 * step + chip / 2.0, 18.0, PAPER, Align::Center);
-            for f in 0..6 {
+            for (f, value) in die.iter().enumerate() {
                 let r = face_rect(d, f);
-                let label = self.dice[d][f].to_string();
-                ctx.fonts.draw(&label, r.x + chip / 2.0, r.y + chip / 2.0, 20.0, ink, Align::Center);
+                ctx.fonts.draw(&value.to_string(), r.x + chip / 2.0, r.y + chip / 2.0, 20.0, ink, Align::Center);
             }
-            let sum: usize = self.dice[d].iter().map(|&f| f as usize).sum();
+            let sum: usize = die.iter().map(|&f| f as usize).sum();
             let text = fill(ctx.t(T::DiceSum), &[("s", sum.to_string())]);
             ctx.fonts.draw(&text, 421.0, y0 + d as f32 * step + 21.0, 15.0, ink, Align::Center);
         }

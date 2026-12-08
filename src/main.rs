@@ -30,6 +30,7 @@ mod music;
 mod packing;
 mod poly;
 mod queens;
+mod rolling;
 mod ruler;
 mod save;
 mod sound;
@@ -186,6 +187,8 @@ fn main() {
         }
         let (offset, k) = view(canvas_w, canvas_h);
         fonts.begin_frame(k);
+        // Offscreen passes (the 3D of Rolling Block) go before the frame begins.
+        app.render_offscreen(k);
         let (sw, sh) = unsafe { (ffi::GetRenderWidth() as f32, ffi::GetRenderHeight() as f32) };
         let clipped = offset.x.abs() >= 1.0
             || offset.y.abs() >= 1.0

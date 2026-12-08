@@ -12,7 +12,7 @@ use crate::sound::{Sfx, Sounds};
 use crate::text::{Align, Fonts};
 use crate::ui::{self, Btn, Ctx, Theme};
 use crate::voice::{Guide, Voice};
-use crate::{coins, dice, graceful, magic, packing, poly, queens, ruler, source, tiling};
+use crate::{coins, dice, graceful, magic, packing, poly, queens, rolling, ruler, source, tiling};
 use raylib_sys::Color;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -26,6 +26,7 @@ pub enum Puzzle {
     Coins,
     Dice,
     Packing,
+    Rolling,
 }
 
 impl Puzzle {
@@ -39,6 +40,7 @@ impl Puzzle {
             Self::Magic => Guide::Magic,
             Self::Queens => Guide::Queens,
             Self::Graceful => Guide::Graceful,
+            Self::Rolling => Guide::Rolling,
             Self::Packing => Guide::Packing,
             Self::Dice => Guide::Dice,
             Self::Coins => Guide::Coins,
@@ -53,6 +55,7 @@ impl Puzzle {
             Puzzle::Magic => magic::ID,
             Puzzle::Queens => queens::ID,
             Puzzle::Graceful => graceful::ID,
+            Puzzle::Rolling => rolling::ID,
             Puzzle::Packing => packing::ID,
             Puzzle::Dice => dice::ID,
             Puzzle::Coins => coins::ID,
@@ -77,6 +80,7 @@ impl Puzzle {
             Puzzle::Magic => magic::LEVELS.len(),
             Puzzle::Queens => queens::LEVELS.len(),
             Puzzle::Graceful => graceful::LEVELS.len(),
+            Puzzle::Rolling => rolling::LEVELS.len(),
             Puzzle::Packing => packing::LEVELS.len(),
             Puzzle::Dice => dice::LEVELS.len(),
             Puzzle::Coins => coins::LEVELS.len(),
@@ -91,6 +95,7 @@ impl Puzzle {
             Puzzle::Magic => T::MagicName,
             Puzzle::Queens => T::QueensName,
             Puzzle::Graceful => T::GracefulName,
+            Puzzle::Rolling => T::RollingName,
             Puzzle::Packing => T::PackingName,
             Puzzle::Dice => T::DiceName,
             Puzzle::Coins => T::CoinsName,
@@ -105,6 +110,7 @@ impl Puzzle {
             Puzzle::Magic => T::MagicBlurb,
             Puzzle::Queens => T::QueensBlurb,
             Puzzle::Graceful => T::GracefulBlurb,
+            Puzzle::Rolling => T::RollingBlurb,
             Puzzle::Packing => T::PackingBlurb,
             Puzzle::Dice => T::DiceBlurb,
             Puzzle::Coins => T::CoinsBlurb,
@@ -115,9 +121,13 @@ impl Puzzle {
     /// starts, darker for the ones that open on hard problems.
     fn card_theme(self) -> Theme {
         match self {
-            Puzzle::Ruler | Puzzle::Poly | Puzzle::Magic | Puzzle::Coins | Puzzle::Dice | Puzzle::Packing => {
-                Theme::Play
-            }
+            Puzzle::Ruler
+            | Puzzle::Poly
+            | Puzzle::Magic
+            | Puzzle::Coins
+            | Puzzle::Dice
+            | Puzzle::Packing
+            | Puzzle::Rolling => Theme::Play,
             Puzzle::Queens => Theme::Studio,
             Puzzle::Tiling | Puzzle::Graceful => Theme::Expert,
         }
@@ -131,6 +141,7 @@ impl Puzzle {
             Puzzle::Magic => magic::LEVELS[i].name,
             Puzzle::Queens => queens::LEVELS[i].name,
             Puzzle::Graceful => graceful::LEVELS[i].name,
+            Puzzle::Rolling => rolling::LEVELS[i].name,
             Puzzle::Packing => packing::LEVELS[i].name,
             Puzzle::Dice => dice::LEVELS[i].name,
             Puzzle::Coins => coins::LEVELS[i].name,
@@ -145,6 +156,7 @@ impl Puzzle {
             Puzzle::Magic => GRAPE,
             Puzzle::Queens => CORAL,
             Puzzle::Graceful => MINT,
+            Puzzle::Rolling => MINT,
             Puzzle::Packing => SKY,
             Puzzle::Dice => GRAPE,
             Puzzle::Coins => GOLD,
@@ -160,6 +172,7 @@ impl Puzzle {
             Puzzle::Magic => magic::LEVELS[level].theme,
             Puzzle::Queens => queens::LEVELS[level].theme,
             Puzzle::Graceful => graceful::LEVELS[level].theme,
+            Puzzle::Rolling => rolling::LEVELS[level].theme,
             Puzzle::Packing => packing::LEVELS[level].theme,
             Puzzle::Dice => dice::LEVELS[level].theme,
             Puzzle::Coins => coins::LEVELS[level].theme,
@@ -176,6 +189,7 @@ impl Puzzle {
             Puzzle::Magic => &source::MAGIC,
             Puzzle::Queens => &source::QUEENS,
             Puzzle::Graceful => &source::GRACEFUL,
+            Puzzle::Rolling => &source::ROLLING,
             Puzzle::Packing => &source::PACKING,
             Puzzle::Dice => &source::DICE,
             Puzzle::Coins => &source::COINS,
@@ -190,6 +204,7 @@ impl Puzzle {
             Puzzle::Magic => ctx.t(magic::LEVELS[level].rules).to_string(),
             Puzzle::Queens => queens::describe(ctx, level),
             Puzzle::Graceful => graceful::describe(ctx, level),
+            Puzzle::Rolling => rolling::describe(ctx, level),
             Puzzle::Packing => packing::describe(ctx, level),
             Puzzle::Dice => dice::describe(ctx, level),
             Puzzle::Coins => coins::describe(ctx, level),
@@ -204,6 +219,7 @@ impl Puzzle {
             Puzzle::Magic => magic::art(ctx, r, level),
             Puzzle::Queens => queens::art(r, level),
             Puzzle::Graceful => graceful::art(ctx, r, level),
+            Puzzle::Rolling => rolling::art(r, level),
             Puzzle::Packing => packing::art(r, level),
             Puzzle::Dice => dice::art(r, level),
             Puzzle::Coins => coins::art(r, level),
@@ -211,7 +227,7 @@ impl Puzzle {
     }
 }
 
-pub const PUZZLES: [Puzzle; 9] = [
+pub const PUZZLES: [Puzzle; 10] = [
     Puzzle::Ruler,
     Puzzle::Poly,
     Puzzle::Magic,
@@ -221,6 +237,7 @@ pub const PUZZLES: [Puzzle; 9] = [
     Puzzle::Coins,
     Puzzle::Dice,
     Puzzle::Packing,
+    Puzzle::Rolling,
 ];
 
 /// Puzzle cards the title shows at once; the rest slide in from the side.
@@ -244,6 +261,7 @@ pub enum Screen {
     Magic(magic::Scene),
     Queens(queens::Scene),
     Graceful(graceful::Scene),
+    Rolling(rolling::Scene),
     Packing(packing::Scene),
     Dice(dice::Scene),
     Coins(coins::Scene),
@@ -358,6 +376,7 @@ impl App {
             Screen::Magic(_) => Some(Puzzle::Magic),
             Screen::Queens(_) => Some(Puzzle::Queens),
             Screen::Graceful(_) => Some(Puzzle::Graceful),
+            Screen::Rolling(_) => Some(Puzzle::Rolling),
             Screen::Packing(_) => Some(Puzzle::Packing),
             Screen::Dice(_) => Some(Puzzle::Dice),
             Screen::Coins(_) => Some(Puzzle::Coins),
@@ -372,6 +391,7 @@ impl App {
             Screen::Magic(scene) => Some((Puzzle::Magic, scene.level)),
             Screen::Queens(scene) => Some((Puzzle::Queens, scene.level)),
             Screen::Graceful(scene) => Some((Puzzle::Graceful, scene.level)),
+            Screen::Rolling(scene) => Some((Puzzle::Rolling, scene.level)),
             Screen::Packing(scene) => Some((Puzzle::Packing, scene.level)),
             Screen::Dice(scene) => Some((Puzzle::Dice, scene.level)),
             Screen::Coins(scene) => Some((Puzzle::Coins, scene.level)),
@@ -394,6 +414,7 @@ impl App {
             Puzzle::Magic => Screen::Magic(magic::Scene::new(level)),
             Puzzle::Queens => Screen::Queens(queens::Scene::new(level)),
             Puzzle::Graceful => Screen::Graceful(graceful::Scene::new(level)),
+            Puzzle::Rolling => Screen::Rolling(rolling::Scene::new(level)),
             Puzzle::Packing => Screen::Packing(packing::Scene::new(level)),
             Puzzle::Dice => Screen::Dice(dice::Scene::new(level)),
             Puzzle::Coins => Screen::Coins(coins::Scene::new(level)),
@@ -402,6 +423,13 @@ impl App {
         self.stop_voice();
         if let Some(voice) = &mut self.voice {
             voice.play(p.guide(level), self.lang, false);
+        }
+    }
+
+    /// Draws what must be drawn offscreen before the frame begins.
+    pub fn render_offscreen(&mut self, zoom: f32) {
+        if let Screen::Rolling(scene) = &mut self.screen {
+            scene.render(zoom, !self.desktop);
         }
     }
 
@@ -499,6 +527,10 @@ impl App {
             Screen::Graceful(scene) => {
                 scene.update(lang, input, dt, &mut events);
                 (Puzzle::Graceful, scene.level)
+            }
+            Screen::Rolling(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Rolling, scene.level)
             }
             Screen::Packing(scene) => {
                 scene.update(lang, input, dt, &mut events);
@@ -668,6 +700,7 @@ impl App {
             Screen::Magic(scene) => scene.draw(&ctx),
             Screen::Queens(scene) => scene.draw(&ctx),
             Screen::Graceful(scene) => scene.draw(&ctx),
+            Screen::Rolling(scene) => scene.draw(&ctx),
             Screen::Packing(scene) => scene.draw(&ctx),
             Screen::Dice(scene) => scene.draw(&ctx),
             Screen::Coins(scene) => scene.draw(&ctx),
@@ -739,6 +772,10 @@ impl App {
                     Puzzle::Packing => {
                         rounded(art, 14.0, mix(SKY, PAPER, 0.82));
                         packing::art(art, 1);
+                    }
+                    Puzzle::Rolling => {
+                        rounded(art, 14.0, mix(MINT, PAPER, 0.82));
+                        rolling::art(art, 2);
                     }
                     Puzzle::Graceful => {
                         rounded(art, 14.0, Theme::Expert.bg());

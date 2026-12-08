@@ -3,7 +3,7 @@
 
 use crate::app::{App, Puzzle, Screen};
 use crate::input::Input;
-use crate::{coins, packing, tiling};
+use crate::{coins, packing, rolling, tiling};
 
 pub const SCENES: &[&str] = &[
     "title",
@@ -37,6 +37,8 @@ pub const SCENES: &[&str] = &[
     "packing",
     "packing-start",
     "packing-expert",
+    "rolling",
+    "rolling-expert",
     "cover",
     "icon",
 ];
@@ -232,6 +234,23 @@ pub fn setup(app: &mut App, scene: &str) {
                 }
             }
             idle(app, 0.6);
+        }
+        "rolling" => {
+            // The Wrong Way First, before the first move.
+            app.start_level(Puzzle::Rolling, chosen_level(2).min(rolling::LEVELS.len() - 1));
+            idle(app, 0.5);
+        }
+        "rolling-expert" => {
+            // Halfway along the longest board, with the hint showing.
+            let level = rolling::LEVELS.len() - 1;
+            app.start_level(Puzzle::Rolling, level);
+            if let Screen::Rolling(board) = &mut app.screen {
+                let way = rolling::Board::parse(rolling::LEVELS[level].board);
+                let path = way.path(way.start);
+                board.script(&path[..path.len() / 2]);
+            }
+            press(app, |i| i.x = true);
+            idle(app, 0.3);
         }
         "poly-stress" => {
             app.start_level(Puzzle::Poly, 2);
