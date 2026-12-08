@@ -4,7 +4,7 @@ version = "0.3.8"
 kind = "app"
 category = "app"
 subcategories = ["learning"]
-description = "Thirty-one levels in six puzzles from MathPuzzle.com: sparse rulers, polyominoes, magic squares, queens, pentomino tiling and graceful trees, from first steps to expert boards."
+description = "Fifty-eight levels in ten puzzles from MathPuzzle.com: sparse rulers, polyominoes, magic squares, queens, pentomino tiling, graceful trees, a fake coin on a balance, rock-paper-scissors dice, squares in a box and a rolling block, from first steps to expert boards."
 color = "#FFB765"
 license = "MIT"
 runtime = 1
@@ -12,20 +12,20 @@ icon = "store/icon.png"
 cover = "store/cover.png"
 screenshots = [
     "docs/screenshots/title.png",
+    "docs/screenshots/coins.png",
+    "docs/screenshots/dice.png",
+    "docs/screenshots/packing.png",
+    "docs/screenshots/rolling.png",
     "docs/screenshots/queens-cover.png",
-    "docs/screenshots/magic-expert.png",
-    "docs/screenshots/graceful.png",
     "docs/screenshots/three-color.png",
-    "docs/screenshots/tiles.png",
-    "docs/screenshots/ruler.png",
-    "docs/screenshots/poly.png",
+    "docs/screenshots/graceful.png",
 ]
 
 [names]
 zh-CN = "数学谜题屋"
 
 [descriptions]
-zh-CN = "六种谜题、三十一关：稀疏尺、多格骨牌、魔方阵、皇后谜题、五格骨牌铺板和优雅树，从入门一路到专家难题。题目均取材于 MathPuzzle.com，游戏内可查看出处。"
+zh-CN = "十种谜题、五十八关：稀疏尺、多格骨牌、魔方阵、皇后谜题、五格骨牌铺板、优雅树、天平找假币、石头剪刀布骰子、方块装箱和翻滚木块，从入门一路到专家难题。题目均取材于 MathPuzzle.com，游戏内可查看出处。"
 
 [links]
 website = "https://github.com/idy/math-puzzle"
@@ -36,18 +36,18 @@ zh-CN = "store/about.zh-CN.md"
 
 [[controls]]
 button = "dpad"
-action = "Move the cursor; choose a number or a puzzle"
-actions = { zh-CN = "挪动毛毛虫、铅笔或光标；挑选数字或谜题" }
+action = "Move the cursor, a square or the block; pick a puzzle"
+actions = { zh-CN = "挪动光标、方块或木块；挑选数字或谜题" }
 
 [[controls]]
 button = "a"
-action = "Confirm, measure, mark, fill, or place a queen or piece"
-actions = { zh-CN = "确认、测量、标记、填数、放皇后或拿放拼片" }
+action = "Confirm, measure, mark, fill, place, pick up or weigh"
+actions = { zh-CN = "确认、测量、标记、填数、拿放拼片或方块、称一下" }
 
 [[controls]]
 button = "b"
-action = "Back, cancel a held piece or number, or open the menu"
-actions = { zh-CN = "返回、取消移动或选数，或打开关卡菜单" }
+action = "Back, put back what you hold, or open the menu"
+actions = { zh-CN = "返回、放回手里的拼片、方块或数字，或打开关卡菜单" }
 
 [[controls]]
 button = "x"
@@ -56,13 +56,13 @@ actions = { zh-CN = "提示、切换拼片栏与棋盘，或将手中的拼片�
 
 [[controls]]
 button = "l"
-action = "Rotate the held piece; previous puzzle on the title"
-actions = { zh-CN = "旋转手中的拼片；在首页切换到上一个谜题" }
+action = "Rotate, load the left pan, undo a roll; previous puzzle"
+actions = { zh-CN = "旋转拼片或方块、放上左盘、撤销一步；首页上一个谜题" }
 
 [[controls]]
 button = "r"
-action = "Flip the held piece; next puzzle on the title"
-actions = { zh-CN = "左右翻转手中的拼片；在首页切换到下一个谜题" }
+action = "Flip, turn a square or load the right pan; next puzzle"
+actions = { zh-CN = "翻转拼片、转动方块、放上右盘；首页下一个谜题" }
 
 [[controls]]
 button = "y"

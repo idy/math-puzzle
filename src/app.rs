@@ -1328,6 +1328,18 @@ mod tests {
     }
 
     #[test]
+    fn every_level_path_uses_the_illustrated_look() {
+        let mut app = App::new(Lang::Zh, Progress::memory(), None, false);
+        for p in PUZZLES {
+            app.screen = Screen::Levels(p);
+            assert_eq!(app.theme(), Theme::Play, "{p:?}");
+        }
+        // The level itself keeps its own look: Tiling Lab's 6×10 board is advanced.
+        app.start_level(Puzzle::Tiling, 4);
+        assert_eq!(app.theme(), Theme::Studio);
+    }
+
+    #[test]
     fn saves_from_0_3_7_land_on_the_same_tiling_boards() {
         let dir = std::env::temp_dir().join(format!("math-puzzle-slots-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);

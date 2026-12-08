@@ -8,9 +8,11 @@ use crate::{coins, packing, rolling, tiling};
 pub const SCENES: &[&str] = &[
     "title",
     "title-more",
+    "title-end",
     "levels",
     "levels-graceful",
     "levels-tiling",
+    "levels-pick",
     "ruler",
     "design",
     "master",
@@ -84,7 +86,7 @@ pub fn setup(app: &mut App, scene: &str) {
         eprintln!("math-puzzle: unknown scene {scene}; one of {}", SCENES.join(", "));
     }
     match scene {
-        "title" | "title-more" => {
+        "title" | "title-more" | "title-end" => {
             for level in 0..7 {
                 app.progress.finish("ruler", level);
             }
@@ -93,6 +95,9 @@ pub fn setup(app: &mut App, scene: &str) {
             app.progress.finish("magic", 1);
             if scene == "title-more" {
                 taps(app, "r r r r");
+            }
+            if scene == "title-end" {
+                taps(app, "r r r r r r r r r");
             }
             idle(app, 1.0);
         }
@@ -134,6 +139,14 @@ pub fn setup(app: &mut App, scene: &str) {
             let index = crate::app::PUZZLES.iter().position(|p| *p == Puzzle::Graceful).unwrap_or(0);
             app.level_sel[index] = chosen_level(2);
             app.screen = Screen::Levels(Puzzle::Graceful);
+            idle(app, 1.0);
+        }
+        "levels-pick" => {
+            // The level path of the puzzle MATHPUZZLE_LEVEL names, by its place on the title.
+            let puzzles = crate::app::PUZZLES;
+            let p = puzzles[chosen_level(6).min(puzzles.len() - 1)];
+            app.progress.finish(p.id(), p.slot(0));
+            app.screen = Screen::Levels(p);
             idle(app, 1.0);
         }
         "levels-tiling" => {

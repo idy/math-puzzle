@@ -807,10 +807,10 @@ pub fn art(r: Rectangle, level: usize) {
             triangle(a, b, c, col);
             triangle(a, c, d, col);
         };
-    let (tile, edge) = match l.theme {
-        Theme::Expert => (rgb(0x2B3D55), rgb(0x1E2B3D)),
-        Theme::Studio => (rgb(0xF4F6F5), rgb(0xC5CFCA)),
-        Theme::Play => (rgb(0xFFF7EA), rgb(0xE9D2B4)),
+    let (tile, edge, side) = match l.theme {
+        Theme::Expert => (rgb(0x2B3D55), rgb(0x8DE6CF), rgb(0x1A2738)),
+        Theme::Studio => (rgb(0xF4F6F5), rgb(0xB5C2BC), rgb(0x9AA9A2)),
+        Theme::Play => (rgb(0xFFF7EA), rgb(0xD9BC98), rgb(0xC9A47C)),
     };
     for y in 0..board.h {
         for x in 0..board.w {
@@ -824,11 +824,14 @@ pub fn art(r: Rectangle, level: usize) {
                     p(x0 + 1.0, z0 + 1.0, 0.0),
                     p(x0 + 1.0, z0 + 1.0, -0.3),
                     p(x0, z0 + 1.0, -0.3),
-                    edge,
+                    side,
                 );
             }
+            // The seam colour underneath, the tile's face inset on top.
+            quad(p(x0, z0, 0.0), p(x0 + 1.0, z0, 0.0), p(x0 + 1.0, z0 + 1.0, 0.0), p(x0, z0 + 1.0, 0.0), edge);
             let col = if (x, y) == board.goal { rgb(0x3B2C25) } else { tile };
-            quad(p(x0, z0, 0.0), p(x0 + 1.0, z0, 0.0), p(x0 + 1.0, z0 + 1.0, 0.0), p(x0, z0 + 1.0, 0.0), col);
+            let (a, b) = (0.08, 0.92);
+            quad(p(x0 + a, z0 + a, 0.0), p(x0 + b, z0 + a, 0.0), p(x0 + b, z0 + b, 0.0), p(x0 + a, z0 + b, 0.0), col);
         }
     }
     let (sx, sz) = (board.start.x as f32, board.start.y as f32);
