@@ -11,6 +11,10 @@ pub enum Guide {
     Magic,
     Queens,
     Graceful,
+    Coins,
+    Dice,
+    Packing,
+    Rolling,
 }
 
 impl Guide {
@@ -32,6 +36,14 @@ impl Guide {
             (Self::Queens, Lang::En) => include_bytes!("../assets/voice/queens-en.mp3"),
             (Self::Graceful, Lang::Zh) => include_bytes!("../assets/voice/graceful-zh.mp3"),
             (Self::Graceful, Lang::En) => include_bytes!("../assets/voice/graceful-en.mp3"),
+            (Self::Coins, Lang::Zh) => include_bytes!("../assets/voice/coins-zh.mp3"),
+            (Self::Coins, Lang::En) => include_bytes!("../assets/voice/coins-en.mp3"),
+            (Self::Dice, Lang::Zh) => include_bytes!("../assets/voice/dice-zh.mp3"),
+            (Self::Dice, Lang::En) => include_bytes!("../assets/voice/dice-en.mp3"),
+            (Self::Packing, Lang::Zh) => include_bytes!("../assets/voice/packing-zh.mp3"),
+            (Self::Packing, Lang::En) => include_bytes!("../assets/voice/packing-en.mp3"),
+            (Self::Rolling, Lang::Zh) => include_bytes!("../assets/voice/rolling-zh.mp3"),
+            (Self::Rolling, Lang::En) => include_bytes!("../assets/voice/rolling-en.mp3"),
         }
     }
 }
@@ -39,12 +51,13 @@ impl Guide {
 #[derive(Default)]
 pub struct Voice {
     playing: Option<ray::Music>,
-    heard: u8,
+    /// One bit per guide already heard this session.
+    heard: u16,
 }
 
 impl Voice {
     pub fn play(&mut self, guide: Guide, lang: Lang, manual: bool) {
-        let bit = 1 << guide as u8;
+        let bit = 1u16 << guide as u8;
         if !manual && self.heard & bit != 0 {
             return;
         }
@@ -116,6 +129,10 @@ mod tests {
             Guide::Magic,
             Guide::Queens,
             Guide::Graceful,
+            Guide::Coins,
+            Guide::Dice,
+            Guide::Packing,
+            Guide::Rolling,
         ] {
             for lang in [Lang::Zh, Lang::En] {
                 let audio = guide.audio(lang);

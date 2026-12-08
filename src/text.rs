@@ -247,6 +247,10 @@ mod tests {
             source::MAGIC.short,
             source::QUEENS.short,
             source::GRACEFUL.short,
+            source::COINS.short,
+            source::DICE.short,
+            source::PACKING.short,
+            source::ROLLING.short,
         ];
         for lang in [Lang::Zh, Lang::En] {
             let mut fonts = UiFonts::new(labels(lang));

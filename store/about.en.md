@@ -1,6 +1,6 @@
 # Math Puzzle House
 
-Thirty-one math challenges in six puzzles, from short experiments to full expert
+Fifty-eight math challenges in ten puzzles, from short experiments to full expert
 boards. Slide through the puzzles on the title; each card collects a star per
 level and a medal when every level is done.
 Each puzzle starts from an idea on [MathPuzzle.com](https://www.mathpuzzle.com/)
@@ -22,10 +22,13 @@ make 2 shapes, four make 5, five make 12.
 
 ## Tiling Lab
 
-Finish a `5×12` board with four pieces already fixed, then fill an empty
-`6×10` board with all twelve pentominoes. In the expert three-color challenge,
-place fifteen pieces so that pieces of the same color never share an edge.
-Rotate and flip pieces with the shoulder buttons. Unfinished boards are saved.
+Fill 3×5, 4×5 and 5×6 boxes with a few pentominoes, finish a `5×12` board with
+four pieces already fixed, then cover an empty `6×10` board and an `8×8` board
+with a hole in the middle (65 ways, counted by Dana Scott's computer in 1958)
+with all twelve. Then split the twelve between two 5×6 boxes: there is only one
+way. In the expert three-color challenge, place fifteen pieces so that pieces
+of the same color never share an edge. Rotate and flip pieces with the shoulder
+buttons. Unfinished boards are saved.
 
 ## Magic Squares
 
@@ -47,9 +50,38 @@ Label the circles of a tree so the differences along its lines are exactly 1,
 2, 3 and so on. Mathematicians believe every tree can be labelled like this,
 but nobody has proved it yet.
 
+## Balance Detective
+
+One of the identical gold coins is a fake, lighter or heavier. With a balance,
+no weights and a few weighings, find it and say which. The fake never hides in
+advance: each weighing tips the way that keeps the most answers, so only a plan
+that works however the scale tips can win. From 3 coins and one weighing to the
+famous twelve and the three-weighing limit: 13 coins and a real one.
+
+## Rock-Paper-Scissors Dice
+
+Three dice with the same average beat each other in a circle, so whoever picks
+first loses. Roll 100 times for the feel of it, then watch all 36 face pairs
+decide. Meet Efron's four dice, the column's dice whose circle turns around
+when you roll two at a time, and design a circle of your own.
+
+## Squares in a Box
+
+Push unit squares into the smallest square box while its frame follows them.
+Five squares kept straight need a side of 3; turn the middle one and 2.707 is
+enough. Then try 10 and 17.
+
+## Rolling Block
+
+Tip a 1×1×2 block over its edges across floating tiles and drop it into the
+hole standing up. On the third board the hole is two squares away, yet the
+shortest way, 7 moves, starts in the other direction. The board and the block
+are drawn in 3D.
+
 ## Tips
 
 - Press X for hints in every puzzle except Tiling Lab.
+- In Rolling Block, L takes back a move; in Squares in a Box, B puts a held square back.
 - In Tiling Lab, press X to switch between the tray and the board, or to return a held piece.
 - Press Y on any puzzle to see where it comes from, with a QR code to the
   original page.
@@ -61,5 +93,5 @@ but nobody has proved it yet.
 
 Puzzle ideas by Ed Pegg Jr. on MathPuzzle.com. Fonts: Varela Round and
 ZCOOL KuaiLe (SIL OFL). Voice guides and music were generated with Forge
-(Doubao, ElevenLabs). Code, art and sound effects are original and MIT-licensed:
+(Doubao, ElevenLabs, MiniMax). Code, art and sound effects are original and MIT-licensed:
 [github.com/idy/math-puzzle](https://github.com/idy/math-puzzle).

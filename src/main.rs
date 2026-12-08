@@ -18,6 +18,8 @@
 
 mod app;
 mod capture;
+mod coins;
+mod dice;
 mod fx;
 mod gfx;
 mod graceful;
@@ -25,8 +27,10 @@ mod i18n;
 mod input;
 mod magic;
 mod music;
+mod packing;
 mod poly;
 mod queens;
+mod rolling;
 mod ruler;
 mod save;
 mod sound;
@@ -103,6 +107,16 @@ fn main() {
     unsafe {
         ffi::SetTraceLogLevel(if KMS { ffi::TraceLogLevel::LOG_INFO } else { ffi::TraceLogLevel::LOG_WARNING } as i32);
         ffi::SetConfigFlags(flags);
+        // Scripted runs on a Mac stay in the background: no menu bar, no
+        // Dock icon, no stolen keyboard focus.
+        #[cfg(target_os = "macos")]
+        if capture.is_some() || profile_frames.is_some() {
+            unsafe extern "C" {
+                fn glfwInitHint(hint: i32, value: i32);
+            }
+            const GLFW_COCOA_MENUBAR: i32 = 0x0005_1002;
+            glfwInitHint(GLFW_COCOA_MENUBAR, 0);
+        }
         ffi::InitWindow(w, h, c"Math Puzzle House · 数学谜题屋".as_ptr());
         // raylib reports the window ready even when the DRM platform failed
         // (another program holding the display); then no GL context exists.
@@ -173,6 +187,8 @@ fn main() {
         }
         let (offset, k) = view(canvas_w, canvas_h);
         fonts.begin_frame(k);
+        // Offscreen passes (the 3D of Rolling Block) go before the frame begins.
+        app.render_offscreen(k);
         let (sw, sh) = unsafe { (ffi::GetRenderWidth() as f32, ffi::GetRenderHeight() as f32) };
         let clipped = offset.x.abs() >= 1.0
             || offset.y.abs() >= 1.0

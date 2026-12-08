@@ -12,7 +12,7 @@ use crate::sound::{Sfx, Sounds};
 use crate::text::{Align, Fonts};
 use crate::ui::{self, Btn, Ctx, Theme};
 use crate::voice::{Guide, Voice};
-use crate::{graceful, magic, poly, queens, ruler, source, tiling};
+use crate::{coins, dice, graceful, magic, packing, poly, queens, rolling, ruler, source, tiling};
 use raylib_sys::Color;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -23,6 +23,10 @@ pub enum Puzzle {
     Queens,
     Tiling,
     Graceful,
+    Coins,
+    Dice,
+    Packing,
+    Rolling,
 }
 
 impl Puzzle {
@@ -31,11 +35,15 @@ impl Puzzle {
             Self::Ruler if level < 2 => Guide::Measure,
             Self::Ruler => Guide::Ruler,
             Self::Poly => Guide::Squares,
-            Self::Tiling if level == 2 => Guide::Colors,
+            Self::Tiling if tiling::three_color(level) => Guide::Colors,
             Self::Tiling => Guide::Tiling,
             Self::Magic => Guide::Magic,
             Self::Queens => Guide::Queens,
             Self::Graceful => Guide::Graceful,
+            Self::Rolling => Guide::Rolling,
+            Self::Packing => Guide::Packing,
+            Self::Dice => Guide::Dice,
+            Self::Coins => Guide::Coins,
         }
     }
 
@@ -47,6 +55,20 @@ impl Puzzle {
             Puzzle::Magic => magic::ID,
             Puzzle::Queens => queens::ID,
             Puzzle::Graceful => graceful::ID,
+            Puzzle::Rolling => rolling::ID,
+            Puzzle::Packing => packing::ID,
+            Puzzle::Dice => dice::ID,
+            Puzzle::Coins => coins::ID,
+        }
+    }
+
+    /// The number a level's progress is saved under: its place in the list,
+    /// except in Tiling Lab, whose first three boards kept their numbers
+    /// when easier boards were added in front of them.
+    pub fn slot(self, level: usize) -> usize {
+        match self {
+            Puzzle::Tiling => tiling::LEVELS[level].save,
+            _ => level,
         }
     }
 
@@ -58,6 +80,10 @@ impl Puzzle {
             Puzzle::Magic => magic::LEVELS.len(),
             Puzzle::Queens => queens::LEVELS.len(),
             Puzzle::Graceful => graceful::LEVELS.len(),
+            Puzzle::Rolling => rolling::LEVELS.len(),
+            Puzzle::Packing => packing::LEVELS.len(),
+            Puzzle::Dice => dice::LEVELS.len(),
+            Puzzle::Coins => coins::LEVELS.len(),
         }
     }
 
@@ -69,6 +95,10 @@ impl Puzzle {
             Puzzle::Magic => T::MagicName,
             Puzzle::Queens => T::QueensName,
             Puzzle::Graceful => T::GracefulName,
+            Puzzle::Rolling => T::RollingName,
+            Puzzle::Packing => T::PackingName,
+            Puzzle::Dice => T::DiceName,
+            Puzzle::Coins => T::CoinsName,
         }
     }
 
@@ -80,6 +110,10 @@ impl Puzzle {
             Puzzle::Magic => T::MagicBlurb,
             Puzzle::Queens => T::QueensBlurb,
             Puzzle::Graceful => T::GracefulBlurb,
+            Puzzle::Rolling => T::RollingBlurb,
+            Puzzle::Packing => T::PackingBlurb,
+            Puzzle::Dice => T::DiceBlurb,
+            Puzzle::Coins => T::CoinsBlurb,
         }
     }
 
@@ -87,7 +121,13 @@ impl Puzzle {
     /// starts, darker for the ones that open on hard problems.
     fn card_theme(self) -> Theme {
         match self {
-            Puzzle::Ruler | Puzzle::Poly | Puzzle::Magic => Theme::Play,
+            Puzzle::Ruler
+            | Puzzle::Poly
+            | Puzzle::Magic
+            | Puzzle::Coins
+            | Puzzle::Dice
+            | Puzzle::Packing
+            | Puzzle::Rolling => Theme::Play,
             Puzzle::Queens => Theme::Studio,
             Puzzle::Tiling | Puzzle::Graceful => Theme::Expert,
         }
@@ -101,6 +141,10 @@ impl Puzzle {
             Puzzle::Magic => magic::LEVELS[i].name,
             Puzzle::Queens => queens::LEVELS[i].name,
             Puzzle::Graceful => graceful::LEVELS[i].name,
+            Puzzle::Rolling => rolling::LEVELS[i].name,
+            Puzzle::Packing => packing::LEVELS[i].name,
+            Puzzle::Dice => dice::LEVELS[i].name,
+            Puzzle::Coins => coins::LEVELS[i].name,
         }
     }
 
@@ -108,10 +152,14 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => CORAL,
             Puzzle::Poly => SKY,
-            Puzzle::Tiling => Theme::Studio.accent(),
+            Puzzle::Tiling => PINK,
             Puzzle::Magic => GRAPE,
             Puzzle::Queens => CORAL,
             Puzzle::Graceful => MINT,
+            Puzzle::Rolling => MINT,
+            Puzzle::Packing => SKY,
+            Puzzle::Dice => GRAPE,
+            Puzzle::Coins => GOLD,
         }
     }
 
@@ -124,6 +172,10 @@ impl Puzzle {
             Puzzle::Magic => magic::LEVELS[level].theme,
             Puzzle::Queens => queens::LEVELS[level].theme,
             Puzzle::Graceful => graceful::LEVELS[level].theme,
+            Puzzle::Rolling => rolling::LEVELS[level].theme,
+            Puzzle::Packing => packing::LEVELS[level].theme,
+            Puzzle::Dice => dice::LEVELS[level].theme,
+            Puzzle::Coins => coins::LEVELS[level].theme,
             _ => Theme::Play,
         }
     }
@@ -132,11 +184,15 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => &source::RULER,
             Puzzle::Poly => &source::POLY,
-            Puzzle::Tiling if tiling::LEVELS[level].theme == Theme::Expert => &source::THREE_COLOR,
+            Puzzle::Tiling if tiling::three_color(level) => &source::THREE_COLOR,
             Puzzle::Tiling => &source::TILING,
             Puzzle::Magic => &source::MAGIC,
             Puzzle::Queens => &source::QUEENS,
             Puzzle::Graceful => &source::GRACEFUL,
+            Puzzle::Rolling => &source::ROLLING,
+            Puzzle::Packing => &source::PACKING,
+            Puzzle::Dice => &source::DICE,
+            Puzzle::Coins => &source::COINS,
         }
     }
 
@@ -148,6 +204,10 @@ impl Puzzle {
             Puzzle::Magic => ctx.t(magic::LEVELS[level].rules).to_string(),
             Puzzle::Queens => queens::describe(ctx, level),
             Puzzle::Graceful => graceful::describe(ctx, level),
+            Puzzle::Rolling => rolling::describe(ctx, level),
+            Puzzle::Packing => packing::describe(ctx, level),
+            Puzzle::Dice => dice::describe(ctx, level),
+            Puzzle::Coins => coins::describe(ctx, level),
         }
     }
 
@@ -155,16 +215,30 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => level_preview_ruler(ctx, r, level),
             Puzzle::Poly => level_preview_poly(ctx, r, level),
-            Puzzle::Tiling => tiling::art(r, level),
+            Puzzle::Tiling => tiling::level_art(r, level),
             Puzzle::Magic => magic::art(ctx, r, level),
             Puzzle::Queens => queens::art(r, level),
             Puzzle::Graceful => graceful::art(ctx, r, level),
+            Puzzle::Rolling => rolling::art(r, level),
+            Puzzle::Packing => packing::art(r, level),
+            Puzzle::Dice => dice::art(r, level),
+            Puzzle::Coins => coins::art(r, level),
         }
     }
 }
 
-pub const PUZZLES: [Puzzle; 6] =
-    [Puzzle::Ruler, Puzzle::Poly, Puzzle::Magic, Puzzle::Queens, Puzzle::Tiling, Puzzle::Graceful];
+pub const PUZZLES: [Puzzle; 10] = [
+    Puzzle::Ruler,
+    Puzzle::Poly,
+    Puzzle::Magic,
+    Puzzle::Queens,
+    Puzzle::Tiling,
+    Puzzle::Graceful,
+    Puzzle::Coins,
+    Puzzle::Dice,
+    Puzzle::Packing,
+    Puzzle::Rolling,
+];
 
 /// Puzzle cards the title shows at once; the rest slide in from the side.
 const CARDS_SHOWN: usize = 3;
@@ -187,6 +261,10 @@ pub enum Screen {
     Magic(magic::Scene),
     Queens(queens::Scene),
     Graceful(graceful::Scene),
+    Rolling(rolling::Scene),
+    Packing(packing::Scene),
+    Dice(dice::Scene),
+    Coins(coins::Scene),
 }
 
 pub enum Overlay {
@@ -265,9 +343,9 @@ impl App {
     fn theme(&self) -> Theme {
         match &self.screen {
             Screen::Title => Theme::Play,
-            // A puzzle's level list keeps one look whichever level is
-            // selected: the look of its first level.
-            Screen::Levels(p) => p.theme(0),
+            // Every level path is drawn in the playful look; the levels'
+            // own looks show as tier tags under their dots.
+            Screen::Levels(_) => Theme::Play,
             _ => self.current_puzzle().map_or(Theme::Play, |puzzle| puzzle.theme(self.level_sel[puzzle_index(puzzle)])),
         }
     }
@@ -284,6 +362,10 @@ impl App {
         items
     }
 
+    fn is_done(&self, p: Puzzle, level: usize) -> bool {
+        self.progress.is_done(p.id(), p.slot(level))
+    }
+
     fn current_puzzle(&self) -> Option<Puzzle> {
         match &self.screen {
             Screen::Title => PUZZLES.get(self.title_sel).copied(),
@@ -294,6 +376,10 @@ impl App {
             Screen::Magic(_) => Some(Puzzle::Magic),
             Screen::Queens(_) => Some(Puzzle::Queens),
             Screen::Graceful(_) => Some(Puzzle::Graceful),
+            Screen::Rolling(_) => Some(Puzzle::Rolling),
+            Screen::Packing(_) => Some(Puzzle::Packing),
+            Screen::Dice(_) => Some(Puzzle::Dice),
+            Screen::Coins(_) => Some(Puzzle::Coins),
         }
     }
 
@@ -305,6 +391,10 @@ impl App {
             Screen::Magic(scene) => Some((Puzzle::Magic, scene.level)),
             Screen::Queens(scene) => Some((Puzzle::Queens, scene.level)),
             Screen::Graceful(scene) => Some((Puzzle::Graceful, scene.level)),
+            Screen::Rolling(scene) => Some((Puzzle::Rolling, scene.level)),
+            Screen::Packing(scene) => Some((Puzzle::Packing, scene.level)),
+            Screen::Dice(scene) => Some((Puzzle::Dice, scene.level)),
+            Screen::Coins(scene) => Some((Puzzle::Coins, scene.level)),
             _ => None,
         }
     }
@@ -316,7 +406,7 @@ impl App {
             Puzzle::Poly => Screen::Poly(poly::Scene::new(level)),
             Puzzle::Tiling => {
                 let mut scene = tiling::Scene::new(level);
-                if let Some(draft) = self.progress.draft(level) {
+                if let Some(draft) = self.progress.draft(p.slot(level)) {
                     scene.restore(&draft);
                 }
                 Screen::Tiling(scene)
@@ -324,11 +414,22 @@ impl App {
             Puzzle::Magic => Screen::Magic(magic::Scene::new(level)),
             Puzzle::Queens => Screen::Queens(queens::Scene::new(level)),
             Puzzle::Graceful => Screen::Graceful(graceful::Scene::new(level)),
+            Puzzle::Rolling => Screen::Rolling(rolling::Scene::new(level)),
+            Puzzle::Packing => Screen::Packing(packing::Scene::new(level)),
+            Puzzle::Dice => Screen::Dice(dice::Scene::new(level)),
+            Puzzle::Coins => Screen::Coins(coins::Scene::new(level)),
         };
         self.overlay = None;
         self.stop_voice();
         if let Some(voice) = &mut self.voice {
             voice.play(p.guide(level), self.lang, false);
+        }
+    }
+
+    /// Draws what must be drawn offscreen before the frame begins.
+    pub fn render_offscreen(&mut self, zoom: f32) {
+        if let Screen::Rolling(scene) = &mut self.screen {
+            scene.render(zoom, !self.desktop);
         }
     }
 
@@ -379,6 +480,8 @@ impl App {
                         Screen::Tiling(scene) => scene.cancel_hold(),
                         Screen::Magic(scene) => scene.cancel(),
                         Screen::Graceful(scene) => scene.cancel(),
+                        Screen::Packing(scene) => scene.cancel(),
+                        Screen::Dice(scene) => scene.cancel(),
                         _ => false,
                     };
                     if cancelled {
@@ -425,18 +528,34 @@ impl App {
                 scene.update(lang, input, dt, &mut events);
                 (Puzzle::Graceful, scene.level)
             }
+            Screen::Rolling(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Rolling, scene.level)
+            }
+            Screen::Packing(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Packing, scene.level)
+            }
+            Screen::Dice(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Dice, scene.level)
+            }
+            Screen::Coins(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Coins, scene.level)
+            }
             _ => return,
         };
         for e in events {
             match e {
                 Event::Sfx(s) => self.play(s),
                 Event::Burst(x, y, c) => self.fx.burst(x, y, c),
-                Event::Draft(draft) => self.progress.save_draft(level, &draft),
+                Event::Draft(draft) => self.progress.save_draft(puzzle.slot(level), &draft),
                 Event::Won(text) => {
                     self.stop_voice();
-                    self.progress.finish(puzzle.id(), level);
+                    self.progress.finish(puzzle.id(), puzzle.slot(level));
                     if puzzle == Puzzle::Tiling {
-                        self.progress.save_draft(level, "");
+                        self.progress.save_draft(puzzle.slot(level), "");
                     }
                     self.overlay = Some(Overlay::Win(text, 0.0));
                     if puzzle.theme(level) == Theme::Play {
@@ -487,7 +606,7 @@ impl App {
                         match item {
                             PauseItem::StartOver => {
                                 if p == Puzzle::Tiling {
-                                    self.progress.save_draft(level, "");
+                                    self.progress.save_draft(p.slot(level), "");
                                 }
                                 self.start_level(p, level);
                             }
@@ -581,6 +700,10 @@ impl App {
             Screen::Magic(scene) => scene.draw(&ctx),
             Screen::Queens(scene) => scene.draw(&ctx),
             Screen::Graceful(scene) => scene.draw(&ctx),
+            Screen::Rolling(scene) => scene.draw(&ctx),
+            Screen::Packing(scene) => scene.draw(&ctx),
+            Screen::Dice(scene) => scene.draw(&ctx),
+            Screen::Coins(scene) => scene.draw(&ctx),
         }
         let ctx = Ctx { show_hints: true, occluded: None, ..ctx };
         match &self.overlay {
@@ -628,7 +751,8 @@ impl App {
                 match puzzle {
                     Puzzle::Ruler => card_ruler(ctx, art),
                     Puzzle::Poly => card_poly(ctx, art),
-                    Puzzle::Tiling => tiling::art(art, 2),
+                    // The three-color board, the last level.
+                    Puzzle::Tiling => tiling::art(art, tiling::LEVELS.len() - 1),
                     Puzzle::Magic => {
                         rounded(art, 14.0, mix(GRAPE, PAPER, 0.85));
                         magic::art(ctx, art, 0);
@@ -636,6 +760,22 @@ impl App {
                     Puzzle::Queens => {
                         rounded(art, 14.0, rgb(0xD5E2DA));
                         queens::art(art, 2);
+                    }
+                    Puzzle::Coins => {
+                        rounded(art, 14.0, mix(GOLD, PAPER, 0.82));
+                        coins::art(art, 4);
+                    }
+                    Puzzle::Dice => {
+                        rounded(art, 14.0, mix(GRAPE, PAPER, 0.82));
+                        dice::art(art, 0);
+                    }
+                    Puzzle::Packing => {
+                        rounded(art, 14.0, mix(SKY, PAPER, 0.82));
+                        packing::art(art, 1);
+                    }
+                    Puzzle::Rolling => {
+                        rounded(art, 14.0, mix(MINT, PAPER, 0.82));
+                        rolling::art(art, 2);
                     }
                     Puzzle::Graceful => {
                         rounded(art, 14.0, Theme::Expert.bg());
@@ -655,7 +795,7 @@ impl App {
                     Align::Center,
                 );
             }
-            let done: Vec<bool> = (0..puzzle.levels()).map(|k| self.progress.is_done(puzzle.id(), k)).collect();
+            let done: Vec<bool> = (0..puzzle.levels()).map(|k| self.is_done(puzzle, k)).collect();
             if shows(rect(x - 20.0, y + ch - 36.0, cw + 40.0, 34.0)) {
                 star_badge(ctx, x + cw / 2.0, y + ch - 20.0, &done, theme);
             }
@@ -696,19 +836,18 @@ impl App {
     }
 
     fn draw_levels(&self, ctx: &Ctx, p: Puzzle) {
-        if ctx.theme != Theme::Play {
-            self.draw_work_levels(ctx, p);
-            return;
-        }
         backdrop(ctx.time, CREAM, PEACH);
         let i = puzzle_index(p);
         let note = format!("{}/{}", self.progress.count(p.id()), p.levels());
         ui::header(ctx, ctx.t(p.name()), p.color(), Some(&note));
         ctx.fonts.draw(ctx.t(T::ChooseLevel), W / 2.0, 86.0, 20.0, INK_SOFT, Align::Center);
         let count = p.levels();
-        let step = (500.0 / count.max(2) as f32 - 1.0).min(150.0);
+        // Eight dots need a wider, flatter path: the selected ring stays off
+        // its neighbours and the lowest tier tag clear of the card below.
+        let (span, wave) = if count >= 8 { (560.0, 16.0) } else { (500.0, 22.0) };
+        let step = (span / count.max(2) as f32 - 1.0).min(150.0);
         let x0 = W / 2.0 - step * (count as f32 - 1.0) / 2.0;
-        let ypos = |k: usize| 160.0 + if count > 3 { (k as f32 * 1.3).sin() * 22.0 } else { 0.0 };
+        let ypos = |k: usize| 160.0 + if count > 3 { (k as f32 * 1.3).sin() * wave } else { 0.0 };
         for k in 0..count.saturating_sub(1) {
             dashed(
                 x0 + k as f32 * step,
@@ -723,7 +862,7 @@ impl App {
         for k in 0..count {
             let (x, y) = (x0 + k as f32 * step, ypos(k));
             let selected = k == self.level_sel[i];
-            let done = self.progress.is_done(p.id(), k);
+            let done = self.is_done(p, k);
             let tier = p.theme(k);
             let r = if selected { 30.0 + (ctx.time * 4.0).sin() * 2.0 } else { 25.0 };
             circle(x, y + 4.0, r, fade(INK, 0.15));
@@ -780,43 +919,13 @@ impl App {
             ctx.fonts.draw(label, bx + lw / 2.0, card.y + 33.0, 14.0, fg, Align::Center);
             bx += lw + 6.0;
         }
-        if self.progress.is_done(p.id(), sel) {
+        if self.is_done(p, sel) {
             let done = ctx.t(T::Done);
             let dw = ctx.fonts.width(done, 14.0) + 16.0;
             rounded(rect(bx, card.y + 22.0, dw, 22.0), 11.0, MINT);
             ctx.fonts.draw(done, bx + dw / 2.0, card.y + 33.0, 14.0, PAPER, Align::Center);
         }
         ctx.fonts.paragraph(&desc, tx, card.y + 54.0, 16.0, card.x + card.width - tx - 18.0, INK_SOFT, Align::Left);
-        ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
-    }
-
-    fn draw_work_levels(&self, ctx: &Ctx, puzzle: Puzzle) {
-        let theme = ctx.theme;
-        let selected = self.level_sel[puzzle_index(puzzle)];
-        ui::workbench(theme);
-        ui::header(ctx, ctx.t(puzzle.name()), theme.accent(), Some(ctx.t(theme.label())));
-        let step = 590.0 / puzzle.levels() as f32;
-        for level in 0..puzzle.levels() {
-            let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
-            ui::work_panel(area, theme, level == selected);
-            if self.progress.is_done(puzzle.id(), level) {
-                star(area.x + area.width - 15.0, 98.0, 9.0, SUN);
-            }
-        }
-        for level in 0..puzzle.levels() {
-            let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
-            let center = area.x + area.width / 2.0;
-            ctx.fonts.draw(&(level + 1).to_string(), center, 98.0, 20.0, theme.ink(), Align::Center);
-        }
-        ui::work_panel(rect(25.0, 143.0, 590.0, 275.0), theme, false);
-        let preview = rect(45.0, 166.0, 235.0, 226.0);
-        if matches!(puzzle, Puzzle::Magic | Puzzle::Graceful) {
-            rounded(preview, 8.0, if theme == Theme::Expert { theme.bg() } else { theme.surface() });
-        }
-        puzzle.preview(ctx, preview, selected);
-        let rules = puzzle.describe(ctx, selected);
-        ctx.fonts.paragraph(ctx.t(puzzle.level_name(selected)), 302.0, 172.0, 24.0, 286.0, theme.ink(), Align::Left);
-        ctx.fonts.paragraph(&rules, 302.0, 255.0, 17.0, 286.0, theme.muted(), Align::Left);
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
     }
 
@@ -905,7 +1014,7 @@ impl App {
 }
 
 fn first_unfinished(progress: &Progress, p: Puzzle) -> usize {
-    (0..p.levels()).find(|i| !progress.is_done(p.id(), *i)).unwrap_or(0)
+    (0..p.levels()).find(|&i| !progress.is_done(p.id(), p.slot(i))).unwrap_or(0)
 }
 
 /// The first card the title shows with `sel` selected: the selection stays
@@ -1216,6 +1325,36 @@ mod tests {
         assert!(matches!(app.screen, Screen::Title));
         press(&mut app, |i| i.b = true);
         assert!(app.quit, "B on the desktop title quits");
+    }
+
+    #[test]
+    fn every_level_path_uses_the_illustrated_look() {
+        let mut app = App::new(Lang::Zh, Progress::memory(), None, false);
+        for p in PUZZLES {
+            app.screen = Screen::Levels(p);
+            assert_eq!(app.theme(), Theme::Play, "{p:?}");
+        }
+        // The level itself keeps its own look: Tiling Lab's 6×10 board is advanced.
+        app.start_level(Puzzle::Tiling, 4);
+        assert_eq!(app.theme(), Theme::Studio);
+    }
+
+    #[test]
+    fn saves_from_0_3_7_land_on_the_same_tiling_boards() {
+        let dir = std::env::temp_dir().join(format!("math-puzzle-slots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // 0.3.7 had the 5×12 relay, the 6×10 board and the three-color board.
+        std::fs::write(dir.join("progress.txt"), "tiling 0\ntiling 2\n").unwrap();
+        let draft = tiling::reference_draft(4, 3);
+        std::fs::write(dir.join("tiling-1.txt"), &draft).unwrap();
+        let mut app = App::new(Lang::En, Progress::in_dir(&dir), None, false);
+        let done: Vec<usize> = (0..tiling::LEVELS.len()).filter(|&k| app.is_done(Puzzle::Tiling, k)).collect();
+        assert_eq!(done, [3, 7]);
+        app.start_level(Puzzle::Tiling, 4);
+        let Screen::Tiling(scene) = &app.screen else { panic!("the 6×10 board opens") };
+        assert_eq!(scene.draft(), draft, "the unfinished 6×10 board comes back");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

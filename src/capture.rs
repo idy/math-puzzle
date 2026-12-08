@@ -3,13 +3,16 @@
 
 use crate::app::{App, Puzzle, Screen};
 use crate::input::Input;
-use crate::tiling;
+use crate::{coins, packing, rolling, tiling};
 
 pub const SCENES: &[&str] = &[
     "title",
     "title-more",
+    "title-end",
     "levels",
     "levels-graceful",
+    "levels-tiling",
+    "levels-pick",
     "ruler",
     "design",
     "master",
@@ -17,6 +20,7 @@ pub const SCENES: &[&str] = &[
     "poly-stress",
     "twin",
     "tiles",
+    "tiling-level",
     "three-color",
     "color-source",
     "source",
@@ -27,6 +31,16 @@ pub const SCENES: &[&str] = &[
     "queens-cover",
     "graceful",
     "graceful-expert",
+    "coins",
+    "coins-start",
+    "dice",
+    "dice-double",
+    "dice-design",
+    "packing",
+    "packing-start",
+    "packing-expert",
+    "rolling",
+    "rolling-expert",
     "cover",
     "icon",
 ];
@@ -62,12 +76,17 @@ fn taps(app: &mut App, s: &str) {
     }
 }
 
+/// The level `MATHPUZZLE_LEVEL` names, counting from 0, or `default`.
+fn chosen_level(default: usize) -> usize {
+    std::env::var("MATHPUZZLE_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
+}
+
 pub fn setup(app: &mut App, scene: &str) {
     if !SCENES.contains(&scene) {
         eprintln!("math-puzzle: unknown scene {scene}; one of {}", SCENES.join(", "));
     }
     match scene {
-        "title" | "title-more" => {
+        "title" | "title-more" | "title-end" => {
             for level in 0..7 {
                 app.progress.finish("ruler", level);
             }
@@ -76,6 +95,9 @@ pub fn setup(app: &mut App, scene: &str) {
             app.progress.finish("magic", 1);
             if scene == "title-more" {
                 taps(app, "r r r r");
+            }
+            if scene == "title-end" {
+                taps(app, "r r r r r r r r r");
             }
             idle(app, 1.0);
         }
@@ -115,8 +137,24 @@ pub fn setup(app: &mut App, scene: &str) {
             app.progress.finish("graceful", 0);
             app.progress.finish("graceful", 1);
             let index = crate::app::PUZZLES.iter().position(|p| *p == Puzzle::Graceful).unwrap_or(0);
-            app.level_sel[index] = std::env::var("MATHPUZZLE_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+            app.level_sel[index] = chosen_level(2);
             app.screen = Screen::Levels(Puzzle::Graceful);
+            idle(app, 1.0);
+        }
+        "levels-pick" => {
+            // The level path of the puzzle MATHPUZZLE_LEVEL names, by its place on the title.
+            let puzzles = crate::app::PUZZLES;
+            let p = puzzles[chosen_level(6).min(puzzles.len() - 1)];
+            app.progress.finish(p.id(), p.slot(0));
+            app.screen = Screen::Levels(p);
+            idle(app, 1.0);
+        }
+        "levels-tiling" => {
+            // The 3×5 box is done; MATHPUZZLE_LEVEL picks the selected dot.
+            app.progress.finish("tiling", Puzzle::Tiling.slot(0));
+            let index = crate::app::PUZZLES.iter().position(|p| *p == Puzzle::Tiling).unwrap_or(0);
+            app.level_sel[index] = chosen_level(5).min(tiling::LEVELS.len() - 1);
+            app.screen = Screen::Levels(Puzzle::Tiling);
             idle(app, 1.0);
         }
         "ruler" => {
@@ -139,17 +177,93 @@ pub fn setup(app: &mut App, scene: &str) {
             idle(app, 1.1);
         }
         "tiles" | "three-color" | "color-source" => {
-            let level = if scene == "tiles" { 1 } else { 2 };
+            // The 6×10 board and the three-color board.
+            let three_color = scene != "tiles";
+            let level = if three_color { tiling::LEVELS.len() - 1 } else { 4 };
             app.start_level(Puzzle::Tiling, level);
             if let Screen::Tiling(board) = &mut app.screen {
-                board.restore(&tiling::reference_draft(level, if level == 1 { 6 } else { 8 }));
+                board.restore(&tiling::reference_draft(level, if three_color { 8 } else { 6 }));
             }
             if scene == "color-source" {
                 press(app, |input| input.y = true);
-            } else if level == 2 {
+            } else if three_color {
                 tap(app, "a");
             }
             idle(app, 0.6);
+        }
+        "tiling-level" => {
+            let level = chosen_level(0).min(tiling::LEVELS.len() - 1);
+            app.start_level(Puzzle::Tiling, level);
+            if let Screen::Tiling(board) = &mut app.screen {
+                board.restore(&tiling::reference_draft(level, 2));
+            }
+            idle(app, 0.6);
+        }
+        "coins" | "coins-start" => {
+            // Twelve coins: four against four, then the labels it leaves.
+            app.start_level(Puzzle::Coins, chosen_level(4).min(coins::LEVELS.len() - 1));
+            if scene == "coins" {
+                if let Screen::Coins(board) = &mut app.screen {
+                    board.stage(&[1, 2, 3, 4], &[5, 6, 7, 8]);
+                }
+                tap(app, "a");
+                idle(app, 1.6);
+                tap(app, "d");
+            }
+            idle(app, 0.4);
+        }
+        "dice" => {
+            // You take red; the fox answers with blue; the 36 pairs decide.
+            app.start_level(Puzzle::Dice, 0);
+            tap(app, "a");
+            idle(app, 4.6);
+            idle(app, 2.0);
+        }
+        "dice-double" => {
+            // The fox takes red; two blue dice beat two red ones.
+            app.start_level(Puzzle::Dice, 4);
+            taps(app, "r a");
+            idle(app, 4.6);
+            idle(app, 1.8);
+        }
+        "dice-design" => {
+            app.start_level(Puzzle::Dice, 5);
+            taps(app, "a l l l a");
+            idle(app, 0.4);
+            taps(app, "r a");
+            idle(app, 0.3);
+        }
+        "packing" | "packing-expert" | "packing-start" => {
+            // Five squares at 2.707 with the middle one turned, or all seventeen.
+            let level = match scene {
+                "packing" => 1,
+                "packing-expert" => 3,
+                _ => chosen_level(1).min(packing::LEVELS.len() - 1),
+            };
+            app.start_level(Puzzle::Packing, level);
+            if scene != "packing-start" {
+                if let Screen::Packing(board) = &mut app.screen {
+                    board.show_reference(packing::LEVELS[level].squares);
+                }
+            }
+            idle(app, 0.6);
+        }
+        "rolling" => {
+            // The Wrong Way First, before the first move.
+            app.start_level(Puzzle::Rolling, chosen_level(2).min(rolling::LEVELS.len() - 1));
+            idle(app, 0.5);
+        }
+        "rolling-expert" => {
+            // Halfway along the longest board, with the hint showing.
+            let level = rolling::LEVELS.len() - 1;
+            app.start_level(Puzzle::Rolling, level);
+            if let Screen::Rolling(board) = &mut app.screen {
+                let way = rolling::Board::parse(rolling::LEVELS[level].board);
+                let path = way.path(way.start);
+                board.script(&path[..path.len() / 2]);
+            }
+            press(app, |i| i.x = true);
+            idle(app, 0.3);
         }
         "poly-stress" => {
             app.start_level(Puzzle::Poly, 2);
