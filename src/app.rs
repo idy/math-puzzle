@@ -31,7 +31,7 @@ impl Puzzle {
             Self::Ruler if level < 2 => Guide::Measure,
             Self::Ruler => Guide::Ruler,
             Self::Poly => Guide::Squares,
-            Self::Tiling if level == 2 => Guide::Colors,
+            Self::Tiling if tiling::three_color(level) => Guide::Colors,
             Self::Tiling => Guide::Tiling,
             Self::Magic => Guide::Magic,
             Self::Queens => Guide::Queens,
@@ -47,6 +47,16 @@ impl Puzzle {
             Puzzle::Magic => magic::ID,
             Puzzle::Queens => queens::ID,
             Puzzle::Graceful => graceful::ID,
+        }
+    }
+
+    /// The number a level's progress is saved under: its place in the list,
+    /// except in Tiling Lab, whose first three boards kept their numbers
+    /// when easier boards were added in front of them.
+    pub fn slot(self, level: usize) -> usize {
+        match self {
+            Puzzle::Tiling => tiling::LEVELS[level].save,
+            _ => level,
         }
     }
 
@@ -108,7 +118,7 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => CORAL,
             Puzzle::Poly => SKY,
-            Puzzle::Tiling => Theme::Studio.accent(),
+            Puzzle::Tiling => PINK,
             Puzzle::Magic => GRAPE,
             Puzzle::Queens => CORAL,
             Puzzle::Graceful => MINT,
@@ -132,7 +142,7 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => &source::RULER,
             Puzzle::Poly => &source::POLY,
-            Puzzle::Tiling if tiling::LEVELS[level].theme == Theme::Expert => &source::THREE_COLOR,
+            Puzzle::Tiling if tiling::three_color(level) => &source::THREE_COLOR,
             Puzzle::Tiling => &source::TILING,
             Puzzle::Magic => &source::MAGIC,
             Puzzle::Queens => &source::QUEENS,
@@ -155,7 +165,7 @@ impl Puzzle {
         match self {
             Puzzle::Ruler => level_preview_ruler(ctx, r, level),
             Puzzle::Poly => level_preview_poly(ctx, r, level),
-            Puzzle::Tiling => tiling::art(r, level),
+            Puzzle::Tiling => tiling::level_art(r, level),
             Puzzle::Magic => magic::art(ctx, r, level),
             Puzzle::Queens => queens::art(r, level),
             Puzzle::Graceful => graceful::art(ctx, r, level),
@@ -265,9 +275,9 @@ impl App {
     fn theme(&self) -> Theme {
         match &self.screen {
             Screen::Title => Theme::Play,
-            // A puzzle's level list keeps one look whichever level is
-            // selected: the look of its first level.
-            Screen::Levels(p) => p.theme(0),
+            // Every level path is drawn in the playful look; the levels'
+            // own looks show as tier tags under their dots.
+            Screen::Levels(_) => Theme::Play,
             _ => self.current_puzzle().map_or(Theme::Play, |puzzle| puzzle.theme(self.level_sel[puzzle_index(puzzle)])),
         }
     }
@@ -282,6 +292,10 @@ impl App {
             items.push(PauseItem::Music);
         }
         items
+    }
+
+    fn is_done(&self, p: Puzzle, level: usize) -> bool {
+        self.progress.is_done(p.id(), p.slot(level))
     }
 
     fn current_puzzle(&self) -> Option<Puzzle> {
@@ -316,7 +330,7 @@ impl App {
             Puzzle::Poly => Screen::Poly(poly::Scene::new(level)),
             Puzzle::Tiling => {
                 let mut scene = tiling::Scene::new(level);
-                if let Some(draft) = self.progress.draft(level) {
+                if let Some(draft) = self.progress.draft(p.slot(level)) {
                     scene.restore(&draft);
                 }
                 Screen::Tiling(scene)
@@ -431,12 +445,12 @@ impl App {
             match e {
                 Event::Sfx(s) => self.play(s),
                 Event::Burst(x, y, c) => self.fx.burst(x, y, c),
-                Event::Draft(draft) => self.progress.save_draft(level, &draft),
+                Event::Draft(draft) => self.progress.save_draft(puzzle.slot(level), &draft),
                 Event::Won(text) => {
                     self.stop_voice();
-                    self.progress.finish(puzzle.id(), level);
+                    self.progress.finish(puzzle.id(), puzzle.slot(level));
                     if puzzle == Puzzle::Tiling {
-                        self.progress.save_draft(level, "");
+                        self.progress.save_draft(puzzle.slot(level), "");
                     }
                     self.overlay = Some(Overlay::Win(text, 0.0));
                     if puzzle.theme(level) == Theme::Play {
@@ -487,7 +501,7 @@ impl App {
                         match item {
                             PauseItem::StartOver => {
                                 if p == Puzzle::Tiling {
-                                    self.progress.save_draft(level, "");
+                                    self.progress.save_draft(p.slot(level), "");
                                 }
                                 self.start_level(p, level);
                             }
@@ -628,7 +642,8 @@ impl App {
                 match puzzle {
                     Puzzle::Ruler => card_ruler(ctx, art),
                     Puzzle::Poly => card_poly(ctx, art),
-                    Puzzle::Tiling => tiling::art(art, 2),
+                    // The three-color board, the last level.
+                    Puzzle::Tiling => tiling::art(art, tiling::LEVELS.len() - 1),
                     Puzzle::Magic => {
                         rounded(art, 14.0, mix(GRAPE, PAPER, 0.85));
                         magic::art(ctx, art, 0);
@@ -655,7 +670,7 @@ impl App {
                     Align::Center,
                 );
             }
-            let done: Vec<bool> = (0..puzzle.levels()).map(|k| self.progress.is_done(puzzle.id(), k)).collect();
+            let done: Vec<bool> = (0..puzzle.levels()).map(|k| self.is_done(puzzle, k)).collect();
             if shows(rect(x - 20.0, y + ch - 36.0, cw + 40.0, 34.0)) {
                 star_badge(ctx, x + cw / 2.0, y + ch - 20.0, &done, theme);
             }
@@ -696,19 +711,18 @@ impl App {
     }
 
     fn draw_levels(&self, ctx: &Ctx, p: Puzzle) {
-        if ctx.theme != Theme::Play {
-            self.draw_work_levels(ctx, p);
-            return;
-        }
         backdrop(ctx.time, CREAM, PEACH);
         let i = puzzle_index(p);
         let note = format!("{}/{}", self.progress.count(p.id()), p.levels());
         ui::header(ctx, ctx.t(p.name()), p.color(), Some(&note));
         ctx.fonts.draw(ctx.t(T::ChooseLevel), W / 2.0, 86.0, 20.0, INK_SOFT, Align::Center);
         let count = p.levels();
-        let step = (500.0 / count.max(2) as f32 - 1.0).min(150.0);
+        // Eight dots need a wider, flatter path: the selected ring stays off
+        // its neighbours and the lowest tier tag clear of the card below.
+        let (span, wave) = if count >= 8 { (560.0, 16.0) } else { (500.0, 22.0) };
+        let step = (span / count.max(2) as f32 - 1.0).min(150.0);
         let x0 = W / 2.0 - step * (count as f32 - 1.0) / 2.0;
-        let ypos = |k: usize| 160.0 + if count > 3 { (k as f32 * 1.3).sin() * 22.0 } else { 0.0 };
+        let ypos = |k: usize| 160.0 + if count > 3 { (k as f32 * 1.3).sin() * wave } else { 0.0 };
         for k in 0..count.saturating_sub(1) {
             dashed(
                 x0 + k as f32 * step,
@@ -723,7 +737,7 @@ impl App {
         for k in 0..count {
             let (x, y) = (x0 + k as f32 * step, ypos(k));
             let selected = k == self.level_sel[i];
-            let done = self.progress.is_done(p.id(), k);
+            let done = self.is_done(p, k);
             let tier = p.theme(k);
             let r = if selected { 30.0 + (ctx.time * 4.0).sin() * 2.0 } else { 25.0 };
             circle(x, y + 4.0, r, fade(INK, 0.15));
@@ -780,43 +794,13 @@ impl App {
             ctx.fonts.draw(label, bx + lw / 2.0, card.y + 33.0, 14.0, fg, Align::Center);
             bx += lw + 6.0;
         }
-        if self.progress.is_done(p.id(), sel) {
+        if self.is_done(p, sel) {
             let done = ctx.t(T::Done);
             let dw = ctx.fonts.width(done, 14.0) + 16.0;
             rounded(rect(bx, card.y + 22.0, dw, 22.0), 11.0, MINT);
             ctx.fonts.draw(done, bx + dw / 2.0, card.y + 33.0, 14.0, PAPER, Align::Center);
         }
         ctx.fonts.paragraph(&desc, tx, card.y + 54.0, 16.0, card.x + card.width - tx - 18.0, INK_SOFT, Align::Left);
-        ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
-    }
-
-    fn draw_work_levels(&self, ctx: &Ctx, puzzle: Puzzle) {
-        let theme = ctx.theme;
-        let selected = self.level_sel[puzzle_index(puzzle)];
-        ui::workbench(theme);
-        ui::header(ctx, ctx.t(puzzle.name()), theme.accent(), Some(ctx.t(theme.label())));
-        let step = 590.0 / puzzle.levels() as f32;
-        for level in 0..puzzle.levels() {
-            let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
-            ui::work_panel(area, theme, level == selected);
-            if self.progress.is_done(puzzle.id(), level) {
-                star(area.x + area.width - 15.0, 98.0, 9.0, SUN);
-            }
-        }
-        for level in 0..puzzle.levels() {
-            let area = rect(25.0 + level as f32 * step, 76.0, step - 6.0, 44.0);
-            let center = area.x + area.width / 2.0;
-            ctx.fonts.draw(&(level + 1).to_string(), center, 98.0, 20.0, theme.ink(), Align::Center);
-        }
-        ui::work_panel(rect(25.0, 143.0, 590.0, 275.0), theme, false);
-        let preview = rect(45.0, 166.0, 235.0, 226.0);
-        if matches!(puzzle, Puzzle::Magic | Puzzle::Graceful) {
-            rounded(preview, 8.0, if theme == Theme::Expert { theme.bg() } else { theme.surface() });
-        }
-        puzzle.preview(ctx, preview, selected);
-        let rules = puzzle.describe(ctx, selected);
-        ctx.fonts.paragraph(ctx.t(puzzle.level_name(selected)), 302.0, 172.0, 24.0, 286.0, theme.ink(), Align::Left);
-        ctx.fonts.paragraph(&rules, 302.0, 255.0, 17.0, 286.0, theme.muted(), Align::Left);
         ui::hints(ctx, &[(Btn::A, ctx.t(T::HintPlay)), (Btn::Y, ctx.t(T::HintSource)), (Btn::B, ctx.t(T::HintBack))]);
     }
 
@@ -905,7 +889,7 @@ impl App {
 }
 
 fn first_unfinished(progress: &Progress, p: Puzzle) -> usize {
-    (0..p.levels()).find(|i| !progress.is_done(p.id(), *i)).unwrap_or(0)
+    (0..p.levels()).find(|&i| !progress.is_done(p.id(), p.slot(i))).unwrap_or(0)
 }
 
 /// The first card the title shows with `sel` selected: the selection stays
@@ -1216,6 +1200,24 @@ mod tests {
         assert!(matches!(app.screen, Screen::Title));
         press(&mut app, |i| i.b = true);
         assert!(app.quit, "B on the desktop title quits");
+    }
+
+    #[test]
+    fn saves_from_0_3_7_land_on_the_same_tiling_boards() {
+        let dir = std::env::temp_dir().join(format!("math-puzzle-slots-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // 0.3.7 had the 5×12 relay, the 6×10 board and the three-color board.
+        std::fs::write(dir.join("progress.txt"), "tiling 0\ntiling 2\n").unwrap();
+        let draft = tiling::reference_draft(4, 3);
+        std::fs::write(dir.join("tiling-1.txt"), &draft).unwrap();
+        let mut app = App::new(Lang::En, Progress::in_dir(&dir), None, false);
+        let done: Vec<usize> = (0..tiling::LEVELS.len()).filter(|&k| app.is_done(Puzzle::Tiling, k)).collect();
+        assert_eq!(done, [3, 7]);
+        app.start_level(Puzzle::Tiling, 4);
+        let Screen::Tiling(scene) = &app.screen else { panic!("the 6×10 board opens") };
+        assert_eq!(scene.draft(), draft, "the unfinished 6×10 board comes back");
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

@@ -103,6 +103,16 @@ fn main() {
     unsafe {
         ffi::SetTraceLogLevel(if KMS { ffi::TraceLogLevel::LOG_INFO } else { ffi::TraceLogLevel::LOG_WARNING } as i32);
         ffi::SetConfigFlags(flags);
+        // Scripted runs on a Mac stay in the background: no menu bar, no
+        // Dock icon, no stolen keyboard focus.
+        #[cfg(target_os = "macos")]
+        if capture.is_some() || profile_frames.is_some() {
+            unsafe extern "C" {
+                fn glfwInitHint(hint: i32, value: i32);
+            }
+            const GLFW_COCOA_MENUBAR: i32 = 0x0005_1002;
+            glfwInitHint(GLFW_COCOA_MENUBAR, 0);
+        }
         ffi::InitWindow(w, h, c"Math Puzzle House · 数学谜题屋".as_ptr());
         // raylib reports the window ready even when the DRM platform failed
         // (another program holding the display); then no GL context exists.

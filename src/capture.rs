@@ -10,6 +10,7 @@ pub const SCENES: &[&str] = &[
     "title-more",
     "levels",
     "levels-graceful",
+    "levels-tiling",
     "ruler",
     "design",
     "master",
@@ -17,6 +18,7 @@ pub const SCENES: &[&str] = &[
     "poly-stress",
     "twin",
     "tiles",
+    "tiling-level",
     "three-color",
     "color-source",
     "source",
@@ -60,6 +62,11 @@ fn taps(app: &mut App, s: &str) {
     for c in s.split_whitespace() {
         tap(app, c);
     }
+}
+
+/// The level `MATHPUZZLE_LEVEL` names, counting from 0, or `default`.
+fn chosen_level(default: usize) -> usize {
+    std::env::var("MATHPUZZLE_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(default)
 }
 
 pub fn setup(app: &mut App, scene: &str) {
@@ -115,8 +122,16 @@ pub fn setup(app: &mut App, scene: &str) {
             app.progress.finish("graceful", 0);
             app.progress.finish("graceful", 1);
             let index = crate::app::PUZZLES.iter().position(|p| *p == Puzzle::Graceful).unwrap_or(0);
-            app.level_sel[index] = std::env::var("MATHPUZZLE_LEVEL").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+            app.level_sel[index] = chosen_level(2);
             app.screen = Screen::Levels(Puzzle::Graceful);
+            idle(app, 1.0);
+        }
+        "levels-tiling" => {
+            // The 3×5 box is done; MATHPUZZLE_LEVEL picks the selected dot.
+            app.progress.finish("tiling", Puzzle::Tiling.slot(0));
+            let index = crate::app::PUZZLES.iter().position(|p| *p == Puzzle::Tiling).unwrap_or(0);
+            app.level_sel[index] = chosen_level(5).min(tiling::LEVELS.len() - 1);
+            app.screen = Screen::Levels(Puzzle::Tiling);
             idle(app, 1.0);
         }
         "ruler" => {
@@ -139,15 +154,25 @@ pub fn setup(app: &mut App, scene: &str) {
             idle(app, 1.1);
         }
         "tiles" | "three-color" | "color-source" => {
-            let level = if scene == "tiles" { 1 } else { 2 };
+            // The 6×10 board and the three-color board.
+            let three_color = scene != "tiles";
+            let level = if three_color { tiling::LEVELS.len() - 1 } else { 4 };
             app.start_level(Puzzle::Tiling, level);
             if let Screen::Tiling(board) = &mut app.screen {
-                board.restore(&tiling::reference_draft(level, if level == 1 { 6 } else { 8 }));
+                board.restore(&tiling::reference_draft(level, if three_color { 8 } else { 6 }));
             }
             if scene == "color-source" {
                 press(app, |input| input.y = true);
-            } else if level == 2 {
+            } else if three_color {
                 tap(app, "a");
+            }
+            idle(app, 0.6);
+        }
+        "tiling-level" => {
+            let level = chosen_level(0).min(tiling::LEVELS.len() - 1);
+            app.start_level(Puzzle::Tiling, level);
+            if let Screen::Tiling(board) = &mut app.screen {
+                board.restore(&tiling::reference_draft(level, 2));
             }
             idle(app, 0.6);
         }

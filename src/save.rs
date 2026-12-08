@@ -17,6 +17,11 @@ impl Progress {
 
     pub fn from_env() -> Progress {
         let dir = std::env::var_os("GIZLET_SAVE_DIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("save"));
+        Progress::in_dir(&dir)
+    }
+
+    /// Progress saved in `dir`.
+    pub fn in_dir(dir: &std::path::Path) -> Progress {
         let path = dir.join("progress.txt");
         let done = std::fs::read_to_string(&path).map(|text| parse(&text)).unwrap_or_default();
         Progress { done, path: Some(path) }

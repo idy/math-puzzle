@@ -15,17 +15,52 @@ pub struct Level {
     pub rules: T,
     pub win: T,
     pub theme: Theme,
+    /// The number progress and unfinished boards are saved under. The three
+    /// boards of 0.3.7 keep 0, 1 and 2 wherever they now stand in the list.
+    pub save: usize,
+    /// One reference solution, a letter per piece; `.` is not part of the board.
     layout: &'static [&'static str],
     colors: &'static [u8],
     fixed: &'static [u8],
 }
 
-pub const LEVELS: [Level; 3] = [
+pub const LEVELS: [Level; 8] = [
+    Level {
+        name: T::TileBox,
+        rules: T::TileBoxRules,
+        win: T::TileBoxWin,
+        theme: Theme::Play,
+        save: 3,
+        layout: &["UUVVV", "UPPPV", "UUPPV"],
+        colors: &[],
+        fixed: &[],
+    },
+    Level {
+        name: T::TileFour,
+        rules: T::TileFourRules,
+        win: T::TileFourWin,
+        theme: Theme::Play,
+        save: 4,
+        layout: &["FYYYY", "FFFYT", "LFTTT", "LLLLT"],
+        colors: &[],
+        fixed: &[],
+    },
+    Level {
+        name: T::TileHalf,
+        rules: T::TileHalfRules,
+        win: T::TileHalfWin,
+        theme: Theme::Play,
+        save: 5,
+        layout: &["UUXVVV", "UXXXFV", "UUXFFV", "PPNNFF", "PPPNNN"],
+        colors: &[],
+        fixed: &[],
+    },
     Level {
         name: T::TileGuide,
         rules: T::TileGuideRules,
         win: T::TileGuideWin,
         theme: Theme::Studio,
+        save: 0,
         layout: &["VVVUUXIIIIIZ", "LLVUXXXFFZZZ", "LTVUUXFFWZPP", "LTTTYNNFWWPP", "LTYYYYNNNWWP"],
         colors: &[],
         fixed: b"ILPZ",
@@ -35,7 +70,28 @@ pub const LEVELS: [Level; 3] = [
         rules: T::TileFullRules,
         win: T::TileFullWin,
         theme: Theme::Studio,
+        save: 1,
         layout: &["IIIIIPPPLL", "ZYYYYXPPWL", "ZZZYXXXWWL", "VUZUTXWWFL", "VUUUTNNFFF", "VVVTTTNNNF"],
+        colors: &[],
+        fixed: &[],
+    },
+    Level {
+        name: T::TileHole,
+        rules: T::TileHoleRules,
+        win: T::TileHoleWin,
+        theme: Theme::Studio,
+        save: 6,
+        layout: &["UUXNNNLL", "UXXXFNNL", "UUXFFFTL", "IPP..FTL", "IPP..TTT", "IPWWZVVV", "IWWYZZZV", "IWYYYYZV"],
+        colors: &[],
+        fixed: &[],
+    },
+    Level {
+        name: T::TileTwo,
+        rules: T::TileTwoRules,
+        win: T::TileTwoWin,
+        theme: Theme::Expert,
+        save: 7,
+        layout: &["UUUPP.YYYYI", "UXUPP.LLYZI", "XXXNP.LZZZI", "VXFNN.LZWTI", "VFFFN.LWWTI", "VVVFN.WWTTT"],
         colors: &[],
         fixed: &[],
     },
@@ -44,6 +100,7 @@ pub const LEVELS: [Level; 3] = [
         rules: T::TileColorRules,
         win: T::TileColorWin,
         theme: Theme::Expert,
+        save: 2,
         layout: &["AADEEEJKKL", "BADDEJJJKL", "BADHIIMMKL", "BBHHHINMML", "CCFFFINNOO", "CCFGGGGNOO"],
         colors: b"201012110202120",
         fixed: &[],
@@ -53,6 +110,12 @@ pub const LEVELS: [Level; 3] = [
 const TILE_COLORS: [Color; 6] =
     [rgb(0x67A89C), rgb(0xE1AE66), rgb(0xA597CC), rgb(0x7FAED3), rgb(0xD18C88), rgb(0xA8AE75)];
 const THREE_COLORS: [Color; 3] = [rgb(0x70CFBD), rgb(0xE9B868), rgb(0xC2A5F5)];
+/// Whether a level is the three-color board, with its own rule and source.
+pub fn three_color(level: usize) -> bool {
+    !LEVELS[level].colors.is_empty()
+}
+
+const PLAY_COLORS: [Color; 6] = [CORAL, SUN, MINT, SKY, GRAPE, PINK];
 const CONFLICT: Color = rgb(0xFF817D);
 const TRAY_COLUMNS: usize = 3;
 
@@ -108,7 +171,7 @@ pub struct Scene {
 fn parse_layout(level: &Level) -> Vec<(char, Cells)> {
     let mut groups = std::collections::BTreeMap::<char, Cells>::new();
     for (row, line) in level.layout.iter().enumerate() {
-        for (column, label) in line.chars().enumerate() {
+        for (column, label) in line.chars().enumerate().filter(|(_, label)| *label != '.') {
             groups.entry(label).or_default().push((column as i32, row as i32));
         }
     }
@@ -159,11 +222,11 @@ impl Scene {
     }
 
     fn three_color(&self) -> bool {
-        !LEVELS[self.level].colors.is_empty()
+        three_color(self.level)
     }
 
-    fn occupancy(&self) -> [Option<usize>; 60] {
-        let mut board = [None; 60];
+    fn occupancy(&self) -> Vec<Option<usize>> {
+        let mut board = vec![None; (self.columns * self.rows) as usize];
         for (index, piece) in self.pieces.iter().enumerate() {
             if let Some(pose) = piece.pose {
                 for (column, row) in cells_at(piece, pose) {
@@ -175,8 +238,12 @@ impl Scene {
     }
 
     fn cell_index(&self, (column, row): (i32, i32)) -> Option<usize> {
-        ((0..self.columns).contains(&column) && (0..self.rows).contains(&row))
+        ((0..self.columns).contains(&column) && (0..self.rows).contains(&row) && !self.hole((column, row)))
             .then_some((row * self.columns + column) as usize)
+    }
+
+    fn hole(&self, (column, row): (i32, i32)) -> bool {
+        LEVELS[self.level].layout[row as usize].as_bytes()[column as usize] == b'.'
     }
 
     fn validate(&self, held: Held) -> Result<(), Invalid> {
@@ -358,10 +425,15 @@ impl Scene {
 
     pub fn draw(&self, ctx: &Ctx) {
         let config = &LEVELS[self.level];
-        ui::workbench(ctx.theme);
+        if ctx.theme == Theme::Play {
+            gradient(rect(0.0, 0.0, W, H), CREAM, PEACH);
+        } else {
+            ui::workbench(ctx.theme);
+        }
         let placed = self.pieces.iter().filter(|piece| piece.pose.is_some()).count();
-        ui::header(ctx, ctx.t(config.name), ctx.theme.accent(), Some(&format!("{placed} / {}", self.pieces.len())));
-        ui::bubble(ctx, ctx.t(config.rules), 65.0, ctx.theme.accent());
+        let accent = if ctx.theme == Theme::Play { PINK } else { ctx.theme.accent() };
+        ui::header(ctx, ctx.t(config.name), accent, Some(&format!("{placed} / {}", self.pieces.len())));
+        ui::bubble(ctx, ctx.t(config.rules), 65.0, accent);
         let (board, pitch) = self.board_rect();
         let placement = self.held.map(|held| self.validate(held));
         self.draw_board(ctx, board, pitch, placement.is_some_and(|result| result.is_ok()));
@@ -404,7 +476,7 @@ impl Scene {
     }
 
     fn board_rect(&self) -> (Rectangle, f32) {
-        let pitch = (381.0 / self.columns as f32).min(43.0).floor();
+        let pitch = (381.0 / self.columns as f32).min(250.0 / self.rows as f32).min(43.0).floor();
         let (width, height) = (pitch * self.columns as f32, pitch * self.rows as f32);
         (rect(223.0 - width / 2.0, 264.0 - height / 2.0, width, height), pitch)
     }
@@ -429,7 +501,9 @@ impl Scene {
         for row in 0..self.rows {
             for column in 0..self.columns {
                 let (left, top) = (board.x + column as f32 * pitch, board.y + row as f32 * pitch);
-                if index[(row * self.columns + column) as usize].is_none() {
+                if self.hole((column, row)) {
+                    fill_rect(rect(left + 1.0, top + 1.0, pitch - 1.0, pitch - 1.0), ctx.theme.surface());
+                } else if index[(row * self.columns + column) as usize].is_none() {
                     circle(left + pitch / 2.0, top + pitch / 2.0, 1.2, fade(ctx.theme.muted(), 0.5));
                 }
             }
@@ -467,6 +541,8 @@ impl Scene {
     fn color(&self, piece: &Piece) -> Color {
         if self.three_color() {
             THREE_COLORS[piece.color]
+        } else if LEVELS[self.level].theme == Theme::Play {
+            PLAY_COLORS[piece.color]
         } else {
             TILE_COLORS[piece.color]
         }
@@ -572,18 +648,39 @@ fn art_groups(level: usize) -> &'static [PieceGroup] {
     GROUPS[level].get_or_init(|| parse_layout(&LEVELS[level]))
 }
 
+/// A level's board on its own backdrop, for the title card.
 pub fn art(area: Rectangle, level: usize) {
+    draw_art(area, level, true)
+}
+
+/// A level's board as white cells on whatever card is behind it, for the
+/// level path's preview.
+pub fn level_art(area: Rectangle, level: usize) {
+    draw_art(area, level, false)
+}
+
+fn draw_art(area: Rectangle, level: usize, backdrop: bool) {
     let config = &LEVELS[level];
     let groups = art_groups(level);
     let (cols, rows) = (config.layout[0].len() as f32, config.layout.len() as f32);
     let pitch = ((area.width - 22.0) / cols).min((area.height - 24.0) / rows).floor();
     let (left, top) = (area.x + (area.width - cols * pitch) / 2.0, area.y + (area.height - rows * pitch) / 2.0);
-    rounded(area, 10.0, config.theme.bg());
+    if backdrop {
+        rounded(area, 10.0, config.theme.bg());
+    } else {
+        rounded(rect(left - 6.0, top - 6.0, cols * pitch + 12.0, rows * pitch + 12.0), 10.0, fade(PAPER, 0.75));
+        for (r, line) in config.layout.iter().enumerate() {
+            for (c, _) in line.bytes().enumerate().filter(|&(_, label)| label != b'.') {
+                let (x, y) = (left + c as f32 * pitch, top + r as f32 * pitch);
+                rounded(rect(x + 1.0, y + 1.0, pitch - 2.0, pitch - 2.0), 3.0, fade(INK, 0.06));
+            }
+        }
+    }
     for (index, (_, cells)) in groups.iter().enumerate().filter(|(index, _)| index % 3 == 0) {
-        let color = config
-            .colors
-            .get(index)
-            .map_or(TILE_COLORS[index % TILE_COLORS.len()], |digit| THREE_COLORS[(digit - b'0') as usize]);
+        let color = config.colors.get(index).map_or(
+            if config.theme == Theme::Play { PLAY_COLORS[index % 6] } else { TILE_COLORS[index % TILE_COLORS.len()] },
+            |digit| THREE_COLORS[(digit - b'0') as usize],
+        );
         draw_piece(cells, (left, top), pitch, color, false);
     }
 }
@@ -614,7 +711,13 @@ mod tests {
             let mut scene = Scene::new(level);
             let fixed = scene.pieces.iter().map(|piece| piece.pose).collect::<Vec<_>>();
             scene.restore(&reference_draft(level, usize::MAX));
-            assert!(scene.occupancy().into_iter().all(|cell| cell.is_some()));
+            let board = scene.occupancy();
+            for row in 0..scene.rows {
+                for column in 0..scene.columns {
+                    let filled = board[(row * scene.columns + column) as usize].is_some();
+                    assert_eq!(filled, !scene.hole((column, row)), "level {level} cell ({column}, {row})");
+                }
+            }
             for (index, piece) in scene.pieces.iter().enumerate() {
                 assert!(poly::connected(&piece.shape));
                 assert_eq!(piece.shape.len(), if scene.three_color() { 4 } else { 5 });
@@ -623,13 +726,104 @@ mod tests {
                 }
             }
             let distinct: BTreeSet<_> = scene.pieces.iter().map(|piece| poly::canonical(&piece.shape)).collect();
-            assert_eq!(distinct.len(), if scene.three_color() { 5 } else { 12 });
+            assert_eq!(distinct.len(), if scene.three_color() { 5 } else { scene.pieces.len() });
+        }
+    }
+
+    #[test]
+    fn saves_keep_the_numbers_of_the_first_three_boards() {
+        let slots: BTreeSet<_> = LEVELS.iter().map(|level| level.save).collect();
+        assert_eq!(slots, (0..LEVELS.len()).collect());
+        let at = |name| LEVELS.iter().find(|level| level.name == name).unwrap().save;
+        assert_eq!((at(T::TileGuide), at(T::TileFull), at(T::TileColor)), (0, 1, 2));
+    }
+
+    /// Every way to finish a level's board, counting rotated and reflected
+    /// boards separately: an exact cover on a bitboard, always filling the
+    /// first empty cell.
+    fn tilings(level: usize) -> usize {
+        let scene = Scene::new(level);
+        let (columns, rows) = (scene.columns, scene.rows);
+        let bit = |(x, y): (i32, i32)| 1u128 << (y * columns + x);
+        let mut filled = 0u128;
+        for row in 0..rows {
+            for column in 0..columns {
+                let index = (row * columns + column) as usize;
+                if scene.hole((column, row)) || scene.occupancy()[index].is_some() {
+                    filled |= bit((column, row));
+                }
+            }
+        }
+        let cells = (columns * rows) as usize;
+        let free: Vec<usize> = (0..scene.pieces.len()).filter(|&index| !scene.pieces[index].fixed).collect();
+        // placements[k][cell]: the piece's placements whose first cell is `cell`.
+        let placements: Vec<Vec<Vec<u128>>> = free
+            .iter()
+            .map(|&index| {
+                let mut by_cell = vec![Vec::new(); cells];
+                let mut shapes: Vec<Cells> = scene.pieces[index].orientations.to_vec();
+                shapes.sort();
+                shapes.dedup();
+                for shape in shapes {
+                    for y in 0..rows {
+                        for x in 0..columns {
+                            let moved: Vec<(i32, i32)> = shape.iter().map(|&(cx, cy)| (cx + x, cy + y)).collect();
+                            if moved.iter().all(|&(cx, cy)| cx < columns && cy < rows) {
+                                let mask = moved.iter().fold(0, |mask, &cell| mask | bit(cell));
+                                by_cell[mask.trailing_zeros() as usize].push(mask);
+                            }
+                        }
+                    }
+                }
+                by_cell
+            })
+            .collect();
+        let full = if cells == 128 { u128::MAX } else { (1u128 << cells) - 1 };
+        fn go(filled: u128, full: u128, used: u32, placements: &[Vec<Vec<u128>>]) -> usize {
+            if filled == full {
+                return 1;
+            }
+            let first = (!filled).trailing_zeros() as usize;
+            let mut count = 0;
+            for (k, by_cell) in placements.iter().enumerate() {
+                if used & 1 << k == 0 {
+                    for &mask in &by_cell[first] {
+                        if mask & filled == 0 {
+                            count += go(filled | mask, full, used | 1 << k, placements);
+                        }
+                    }
+                }
+            }
+            count
+        }
+        go(filled, full, 0, &placements)
+    }
+
+    #[test]
+    fn small_boards_have_the_counted_tilings() {
+        // 3×5 and 4×5 have one tiling, 5×6 two, the 5×12 relay two, and the
+        // two 5×6 boxes one split with 2 × 1 tilings, each counted with its
+        // rotations, reflections and the two groups swapped.
+        for (level, count) in [(0, 4), (1, 4), (2, 8), (3, 2), (6, 64)] {
+            assert_eq!(tilings(level), count, "level {level}");
+        }
+    }
+
+    #[test]
+    fn pieces_cannot_cover_the_holes_in_a_board() {
+        for (level, hole, beside) in [(5, (3, 3), (2, 3)), (6, (5, 0), (4, 0))] {
+            let mut scene = Scene::new(level);
+            scene.pieces[0].orientations[0] = vec![(0, 0)];
+            let mut held = Held { index: 0, before: None, pose: Pose { column: hole.0, row: hole.1, orientation: 0 } };
+            assert_eq!(scene.validate(held), Err(Invalid::Outside), "level {level}");
+            held.pose = Pose { column: beside.0, row: beside.1, orientation: 0 };
+            assert_eq!(scene.validate(held), Ok(()), "level {level}");
         }
     }
 
     #[test]
     fn overlap_and_same_color_edges_are_invalid_but_corner_contact_is_allowed() {
-        let mut scene = Scene::new(2);
+        let mut scene = Scene::new(7);
         let same: Vec<_> = (0..scene.pieces.len()).filter(|&index| scene.pieces[index].color == 0).collect();
         scene.pieces[same[0]].orientations[0] = vec![(0, 0)];
         scene.pieces[same[1]].orientations[0] = vec![(0, 0)];
