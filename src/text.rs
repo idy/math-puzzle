@@ -251,6 +251,8 @@ mod tests {
             source::DICE.short,
             source::PACKING.short,
             source::ROLLING.short,
+            source::SLIDING.short,
+            source::KOBON.short,
         ];
         for lang in [Lang::Zh, Lang::En] {
             let mut fonts = UiFonts::new(labels(lang));

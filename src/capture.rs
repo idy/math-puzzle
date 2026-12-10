@@ -3,7 +3,7 @@
 
 use crate::app::{App, Puzzle, Screen};
 use crate::input::Input;
-use crate::{coins, packing, rolling, tiling};
+use crate::{coins, kobon, packing, rolling, sliding, tiling};
 
 pub const SCENES: &[&str] = &[
     "title",
@@ -41,6 +41,12 @@ pub const SCENES: &[&str] = &[
     "packing-expert",
     "rolling",
     "rolling-expert",
+    "sliding",
+    "sliding-start",
+    "sliding-expert",
+    "kobon",
+    "kobon-start",
+    "kobon-expert",
     "cover",
     "icon",
 ];
@@ -97,7 +103,7 @@ pub fn setup(app: &mut App, scene: &str) {
                 taps(app, "r r r r");
             }
             if scene == "title-end" {
-                taps(app, "r r r r r r r r r");
+                taps(app, "r r r r r r r r r r r");
             }
             idle(app, 1.0);
         }
@@ -264,6 +270,35 @@ pub fn setup(app: &mut App, scene: &str) {
             }
             press(app, |i| i.x = true);
             idle(app, 0.3);
+        }
+        "sliding" | "sliding-start" | "sliding-expert" => {
+            let level = match scene {
+                "sliding" => 4,
+                "sliding-expert" => sliding::LEVELS.len() - 1,
+                _ => chosen_level(4).min(sliding::LEVELS.len() - 1),
+            };
+            app.start_level(Puzzle::Sliding, level);
+            if scene != "sliding-start" {
+                if let Screen::Sliding(board) = &mut app.screen {
+                    board.apply_moves(if scene == "sliding-expert" { 18 } else { 10 });
+                }
+                press(app, |i| i.x = true);
+            }
+            idle(app, 0.4);
+        }
+        "kobon" | "kobon-start" | "kobon-expert" => {
+            let level = match scene {
+                "kobon" => 2,
+                "kobon-expert" => kobon::LEVELS.len() - 1,
+                _ => chosen_level(2).min(kobon::LEVELS.len() - 1),
+            };
+            app.start_level(Puzzle::Kobon, level);
+            if scene != "kobon-start" {
+                if let Screen::Kobon(board) = &mut app.screen {
+                    board.show_reference();
+                }
+            }
+            idle(app, 0.4);
         }
         "poly-stress" => {
             app.start_level(Puzzle::Poly, 2);
