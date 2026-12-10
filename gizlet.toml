@@ -4,7 +4,7 @@ version = "0.3.9"
 kind = "app"
 category = "app"
 subcategories = ["learning"]
-description = "Fifty-eight levels in ten puzzles from MathPuzzle.com: sparse rulers, polyominoes, magic squares, queens, pentomino tiling, graceful trees, a fake coin on a balance, rock-paper-scissors dice, squares in a box and a rolling block, from first steps to expert boards."
+description = "Seventy levels in twelve puzzles from MathPuzzle.com: sparse rulers, polyominoes, magic squares, queens, pentomino tiling, graceful trees, coin weighing, tournament dice, square packing, rolling block, sliding blocks and Kobon triangles."
 color = "#FFB765"
 license = "MIT"
 runtime = 1
@@ -12,20 +12,20 @@ icon = "store/icon.png"
 cover = "store/cover.png"
 screenshots = [
     "docs/screenshots/title.png",
+    "docs/screenshots/sliding.png",
+    "docs/screenshots/kobon.png",
     "docs/screenshots/coins.png",
     "docs/screenshots/dice.png",
     "docs/screenshots/packing.png",
     "docs/screenshots/rolling.png",
-    "docs/screenshots/queens-cover.png",
     "docs/screenshots/three-color.png",
-    "docs/screenshots/graceful.png",
 ]
 
 [names]
 zh-CN = "数学谜题屋"
 
 [descriptions]
-zh-CN = "十种谜题、五十八关：稀疏尺、多格骨牌、魔方阵、皇后谜题、五格骨牌铺板、优雅树、天平找假币、石头剪刀布骰子、方块装箱和翻滚木块，从入门一路到专家难题。题目均取材于 MathPuzzle.com，游戏内可查看出处。"
+zh-CN = "十二种谜题、七十关：稀疏尺、多格骨牌、魔方阵、皇后谜题、五格骨牌铺板、优雅树、天平找假币、石头剪刀布骰子、方块装箱、翻滚木块、滑块华容道和 Kobon 三角形，从入门一路到专家难题。题目均取材于 MathPuzzle.com，游戏内可查看出处。"
 
 [links]
 website = "https://github.com/idy/math-puzzle"
@@ -36,8 +36,8 @@ zh-CN = "store/about.zh-CN.md"
 
 [[controls]]
 button = "dpad"
-action = "Move the cursor, a square or the block; pick a puzzle"
-actions = { zh-CN = "挪动光标、方块或木块；挑选数字或谜题" }
+action = "Move cursor, square, line or block; pick a puzzle"
+actions = { zh-CN = "挪动光标、方块、直线或木块；挑选数字或谜题" }
 
 [[controls]]
 button = "a"
@@ -56,13 +56,13 @@ actions = { zh-CN = "提示、切换拼片栏与棋盘，或将手中的拼片�
 
 [[controls]]
 button = "l"
-action = "Rotate, load the left pan, undo a roll; previous puzzle"
-actions = { zh-CN = "旋转拼片或方块、放上左盘、撤销一步；首页上一个谜题" }
+action = "Rotate, load left pan, undo a move; previous puzzle"
+actions = { zh-CN = "旋转拼片/方块/直线、放左盘、撤回一步；上一谜题" }
 
 [[controls]]
 button = "r"
-action = "Flip, turn a square or load the right pan; next puzzle"
-actions = { zh-CN = "翻转拼片、转动方块、放上右盘；首页下一个谜题" }
+action = "Flip, turn a square or line, load right pan; next puzzle"
+actions = { zh-CN = "翻转拼片、转动方块或直线、放右盘；下一谜题" }
 
 [[controls]]
 button = "y"

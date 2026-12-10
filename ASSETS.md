@@ -15,10 +15,11 @@ Store icon, cover and screenshots are rendered by the game itself
 
 The MP3 voice guides in `assets/voice/` use original scripts. Forge generated
 the Mandarin narration with Doubao Seed TTS 2.0 and the English narration
-with ElevenLabs Multilingual v2, except the English guides of the four
-puzzles added in 0.3.8 (`coins-en.mp3`, `dice-en.mp3`, `packing-en.mp3`,
-`rolling-en.mp3`), voiced by MiniMax speech-2.8-hd. All were
-loudness-normalized and converted to mono MP3 with ffmpeg.
+with ElevenLabs Multilingual v2, except the English guides of the puzzles
+added in 0.3.8 (`coins-en.mp3`, `dice-en.mp3`, `packing-en.mp3`,
+`rolling-en.mp3`) and 0.3.9 (`sliding-en.mp3`, `kobon-en.mp3`), voiced by
+MiniMax speech-2.8-hd. All were loudness-normalized and converted to mono MP3
+with ffmpeg.
 
 The looping background music in `assets/music/` (`bright.mp3` for the
 introductory screens, `focus.mp3` for advanced and expert levels) was generated
@@ -44,3 +45,5 @@ from MathPuzzle.com are copied.
 | Rock-Paper-Scissors Dice | Ed Pegg Jr., [“Math Games: Tournament Dice”](https://www.mathpuzzle.com/MAA/39-Tournament%20Dice/mathgames_07_11_05.html), 2005: the column's red, green and blue dice and their reversal with two dice. The Lo Shu dice, Efron's four dice (which the column mentions) and the design level are our additions. |
 | Squares in a Box | Inspired by Ed Pegg Jr., [“Math Games: Square Packing”](https://www.mathpuzzle.com/MAA/06-Square%20Packing/mathgames_12_01_03.html), 2003; the best known boxes come from Erich Friedman's survey “Packing Unit Squares in Squares”. |
 | Rolling Block | Inspired by Robert Abbott's and Erich Friedman's rolling-block mazes, presented in Ed Pegg Jr., [“Math Games: Multi-state Mazes”](https://www.mathpuzzle.com/MAA/05-Multi-state%20Mazes/mathgames_11_24_03.html), 2003. The boards are our own, the last three found by computer search. |
+| Sliding Blocks | Inspired by Ed Pegg Jr., [“Math Games: Sliding-block Puzzles”](https://www.mathpuzzle.com/MAA/31-Sliding%20Block%20Puzzles/mathgames_12_13_04.html), 2004. The first three boards are our own warm-ups; levels 4–6 feature the classic 1909 Dad's Puzzler, Klotski and Gil Dogon's 2004 Super-Century. |
+| Kobon Triangles | Ed Pegg Jr., [“Math Games: Kobon Triangles”](https://www.mathpuzzle.com/MAA/45-Kobon/mathgames_02_08_06.html), 2006 (on Kobon Fujimura's triangle problem from Martin Gardner's column). Reference arrangements for 3, 4, 5, 6, 7 and 9 lines are computed and quantized independently for handheld play. |

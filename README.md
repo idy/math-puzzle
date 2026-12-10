@@ -21,6 +21,8 @@ Y on any puzzle for its source and a QR code to the original page.
 | **Rock-Paper-Scissors Dice · 石头剪刀布骰子** (6 levels) | Three dice with the same average beat each other in a circle, so whoever picks first loses to the fox. 100 rolls give the feel; all 36 face pairs decide. Efron's four dice, the column's dice that turn the circle around when rolled two at a time (765 : 531), and a circle of your own to design. | Ed Pegg Jr., [“Math Games: Tournament Dice”](https://www.mathpuzzle.com/MAA/39-Tournament%20Dice/mathgames_07_11_05.html), 2005 |
 | **Squares in a Box · 方块装箱** (4 levels) | Push 4, 5, 10 and 17 unit squares into the smallest square box; the frame follows the squares. Five fit in 2 + 1/√2 ≈ 2.707 with the middle one turned, against 3 kept straight. | Inspired by Ed Pegg Jr., [“Math Games: Square Packing”](https://www.mathpuzzle.com/MAA/06-Square%20Packing/mathgames_12_01_03.html), 2003; records from Erich Friedman's “Packing Unit Squares in Squares” |
 | **Rolling Block · 翻滚木块** (6 levels) | Tip a 1×1×2 block over its edges across floating tiles, drawn in 3D, and drop it into the hole standing up. The third board's hole is two squares away, yet the only 7-move way starts in the other direction. | Inspired by the rolling-block mazes in Ed Pegg Jr., [“Math Games: Multi-state Mazes”](https://www.mathpuzzle.com/MAA/05-Multi-state%20Mazes/mathgames_11_24_03.html), 2003 |
+| **Sliding Blocks · 滑块华容道** (6 levels) | Slide wooden blocks inside a framed tray to bring the 2×2 red square to the bottom exit. Continuous slides of one block count as one move, with exact BFS hints from three warm-ups (7, 12, 32) through Dad's Puzzler (59), Klotski (81) and Gil Dogon's Super-Century (138). | Inspired by Ed Pegg Jr., [“Math Games: Sliding-block Puzzles”](https://www.mathpuzzle.com/MAA/31-Sliding%20Block%20Puzzles/mathgames_12_13_04.html), 2004 |
+| **Kobon Triangles · Kobon 三角形** (6 levels) | Slide and turn 3, 4, 5, 6, 7 or 9 straight lines on a grid to enclose 1, 2, 5, 7, 11 or 21 non-overlapping triangles; every closed triangle fills with colour in real time. | Ed Pegg Jr., [“Math Games: Kobon Triangles”](https://www.mathpuzzle.com/MAA/45-Kobon/mathgames_02_08_06.html), 2006 |
 
 Introductory levels use the illustrated interface. Advanced levels use a light
 workbench, and expert levels switch to a dark grid with fewer animations.
@@ -35,12 +37,12 @@ The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 
 | Handheld | Keyboard | Does |
 | --- | --- | --- |
-| D-pad, left stick | Arrows, WASD | Move the caterpillar, pencil or cursor; move a held square or roll the block; choose a number, die or puzzle |
-| A | Space, Enter, K | Measure; draw or erase a mark; place or remove a square or a queen; fill or clear a number; move a coin between table and pans or weigh; pick a die; pick up or put down a square |
-| B | Backspace, J | Cancel a held piece, square or number pick, go back, open the level menu, or quit from the desktop title |
+| D-pad, left stick | Arrows, WASD | Move the caterpillar, pencil or cursor; move a held square, line or block; choose a number, die or puzzle |
+| A | Space, Enter, K | Measure; draw or erase a mark; place or remove a square or a queen; fill or clear a number; move a coin or weigh; pick a die; pick up or put down a square, block or line |
+| B | Backspace, J | Cancel a held piece, square, line, block or number pick, go back, open the level menu, or quit from the desktop title |
 | X | I | Hint. In Tiling Lab, switch between tray and board or return the held piece to the tray |
 | Y | U | Where this puzzle comes from |
-| L1 / R1 | Q / E | Rotate clockwise / mirror a held tile; turn a held square 5° either way; put a coin on the left / right pan; L1 takes back a roll; previous / next puzzle on the title |
+| L1 / R1 | Q / E | Rotate clockwise / mirror a held tile; turn a held square 5° or line 2° either way; cycle lines; put a coin on the left / right pan; L1 takes back a roll or slide; previous / next puzzle on the title |
 | Start | P | Level menu |
 | Select | O | Play or stop the current voice guide |
 | FN | | Back to the Gizlet Launcher |
@@ -58,7 +60,7 @@ easier boards come before them.
 
 The first visit to each type of puzzle in a session plays a short voice
 guide in the interface language. Use Select or the level menu to hear it
-again. The twenty-four MP3 files are embedded in the executable for offline play.
+again. The twenty-eight MP3 files are embedded in the executable for offline play.
 Set `MATHPUZZLE_VOICE=0` to disable narration while keeping sound effects.
 
 Two looping background tracks play under the game: a bright one on the
@@ -118,9 +120,9 @@ Scenes include `title`, `title-more`, `title-end`, `levels`, `levels-graceful`,
 `color-source`, `win`, `magic`, `magic-expert`, `queens`, `queens-cover`,
 `graceful`, `graceful-expert`, `coins`, `coins-start`, `dice`, `dice-double`,
 `dice-design`, `packing`, `packing-start`, `packing-expert`, `rolling`,
-`rolling-expert`, `cover` (1920×1080) and `icon` (1024×1024). Other screens
+`rolling-expert`, `sliding`, `sliding-start`, `sliding-expert`, `kobon`, `kobon-start`, `kobon-expert`, `cover` (1920×1080) and `icon` (1024×1024). Other screens
 capture at 1280×960. `MATHPUZZLE_LEVEL` picks the level (counting from 0) in
-`levels-tiling`, `tiling-level`, `coins-start`, `packing-start` and `rolling`,
+`levels-tiling`, `tiling-level`, `coins-start`, `packing-start`, `rolling`, `sliding-start` and `kobon-start`,
 and the puzzle by its place on the title in `levels-pick`. `scripts/store-art.sh` regenerates every image in `store/` and
 `docs/screenshots/`.
 
@@ -149,6 +151,8 @@ measure the handheld GPU.
 | `src/dice.rs` | Rock-Paper-Scissors Dice: dice sets, battles, the 36-pair verdict and the design level |
 | `src/packing.rs` | Squares in a Box: separating-axis overlap, sliding to contact, reference packings |
 | `src/rolling.rs` | Rolling Block: rolls, breadth-first solver, and the 3D board drawn offscreen |
+| `src/sliding.rs` | Sliding Blocks: framed wooden trays, piece-move counter, undo and 60-bit BFS hint solver |
+| `src/kobon.rs` | Kobon Triangles: straight-line arrangement evaluator, inradius filter and stained-glass board |
 | `src/tray.rs` | The number tray shared by the number puzzles |
 | `src/app.rs` | Title, level paths, pause, win and source cards; Store cover and icon |
 | `src/source.rs` | Puzzle credits and QR codes |

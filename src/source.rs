@@ -110,6 +110,22 @@ pub const ROLLING: Source = Source {
     short: "mathpuzzle.com · Multi-state Mazes",
 };
 
+pub const SLIDING: Source = Source {
+    name: T::SlidingSourceName,
+    by: T::SlidingSourceBy,
+    idea: T::SlidingSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/31-Sliding%20Block%20Puzzles/mathgames_12_13_04.html",
+    short: "mathpuzzle.com · Sliding-block Puzzles",
+};
+
+pub const KOBON: Source = Source {
+    name: T::KobonSourceName,
+    by: T::KobonSourceBy,
+    idea: T::KobonSourceIdea,
+    url: "https://www.mathpuzzle.com/MAA/45-Kobon/mathgames_02_08_06.html",
+    short: "mathpuzzle.com · Kobon Triangles",
+};
+
 /// The QR modules for `url`, dark as true, row by row.
 pub fn qr(url: &str) -> Vec<Vec<bool>> {
     match QrCode::encode_text(url, QrCodeEcc::Medium) {
@@ -277,7 +293,7 @@ mod tests {
 
     #[test]
     fn sources_link_to_mathpuzzle_and_encode_as_qr() {
-        for s in [RULER, POLY, TILING, THREE_COLOR, COINS, DICE, PACKING, ROLLING] {
+        for s in [RULER, POLY, TILING, THREE_COLOR, COINS, DICE, PACKING, ROLLING, SLIDING, KOBON] {
             assert!(s.url.starts_with("https://www.mathpuzzle.com/"));
             let m = qr(s.url);
             assert!(m.len() >= 21 && m.iter().all(|r| r.len() == m.len()));

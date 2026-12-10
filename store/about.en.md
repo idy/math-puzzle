@@ -1,6 +1,6 @@
 # Math Puzzle House
 
-Fifty-eight math challenges in ten puzzles, from short experiments to full expert
+Seventy math challenges in twelve puzzles, from short experiments to full expert
 boards. Slide through the puzzles on the title; each card collects a star per
 level and a medal when every level is done.
 Each puzzle starts from an idea on [MathPuzzle.com](https://www.mathpuzzle.com/)
@@ -78,10 +78,25 @@ hole standing up. On the third board the hole is two squares away, yet the
 shortest way, 7 moves, starts in the other direction. The board and the block
 are drawn in 3D.
 
+## Sliding Blocks
+
+Slide rectangular blocks inside a wooden tray to guide the big 2×2 red square
+to the exit at the bottom. Sliding the same block continuously counts as one
+move, L undoes a step, and X computes an optimal next move from any position.
+Starts with three warm-ups (7, 12 and 32 moves) before Dad's Puzzler (59),
+classic Klotski (81) and Gil Dogon's 138-move Super-Century.
+
+## Kobon Triangles
+
+Slide and turn straight lines on a board to enclose as many non-overlapping
+triangles as possible; each closed triangle fills with colour right away. Move
+from 3 lines (1), 4 lines (2) and a 5-line star (5) to the proven limit of 7
+from 6 lines, 11 from 7 lines and the theoretical ceiling of 21 from 9 lines.
+
 ## Tips
 
 - Press X for hints in every puzzle except Tiling Lab.
-- In Rolling Block, L takes back a move; in Squares in a Box, B puts a held square back.
+- In Rolling Block and Sliding Blocks, L takes back a move; in Squares in a Box and Kobon Triangles, B puts a held square or line back.
 - In Tiling Lab, press X to switch between the tray and the board, or to return a held piece.
 - Press Y on any puzzle to see where it comes from, with a QR code to the
   original page.

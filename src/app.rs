@@ -12,7 +12,7 @@ use crate::sound::{Sfx, Sounds};
 use crate::text::{Align, Fonts};
 use crate::ui::{self, Btn, Ctx, Theme};
 use crate::voice::{Guide, Voice};
-use crate::{coins, dice, graceful, magic, packing, poly, queens, rolling, ruler, source, tiling};
+use crate::{coins, dice, graceful, kobon, magic, packing, poly, queens, rolling, ruler, sliding, source, tiling};
 use raylib_sys::Color;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -27,6 +27,8 @@ pub enum Puzzle {
     Dice,
     Packing,
     Rolling,
+    Sliding,
+    Kobon,
 }
 
 impl Puzzle {
@@ -44,6 +46,8 @@ impl Puzzle {
             Self::Packing => Guide::Packing,
             Self::Dice => Guide::Dice,
             Self::Coins => Guide::Coins,
+            Self::Sliding => Guide::Sliding,
+            Self::Kobon => Guide::Kobon,
         }
     }
 
@@ -59,6 +63,8 @@ impl Puzzle {
             Puzzle::Packing => packing::ID,
             Puzzle::Dice => dice::ID,
             Puzzle::Coins => coins::ID,
+            Puzzle::Sliding => sliding::ID,
+            Puzzle::Kobon => kobon::ID,
         }
     }
 
@@ -84,6 +90,8 @@ impl Puzzle {
             Puzzle::Packing => packing::LEVELS.len(),
             Puzzle::Dice => dice::LEVELS.len(),
             Puzzle::Coins => coins::LEVELS.len(),
+            Puzzle::Sliding => sliding::LEVELS.len(),
+            Puzzle::Kobon => kobon::LEVELS.len(),
         }
     }
 
@@ -99,6 +107,8 @@ impl Puzzle {
             Puzzle::Packing => T::PackingName,
             Puzzle::Dice => T::DiceName,
             Puzzle::Coins => T::CoinsName,
+            Puzzle::Sliding => T::SlidingName,
+            Puzzle::Kobon => T::KobonName,
         }
     }
 
@@ -114,6 +124,8 @@ impl Puzzle {
             Puzzle::Packing => T::PackingBlurb,
             Puzzle::Dice => T::DiceBlurb,
             Puzzle::Coins => T::CoinsBlurb,
+            Puzzle::Sliding => T::SlidingBlurb,
+            Puzzle::Kobon => T::KobonBlurb,
         }
     }
 
@@ -127,7 +139,9 @@ impl Puzzle {
             | Puzzle::Coins
             | Puzzle::Dice
             | Puzzle::Packing
-            | Puzzle::Rolling => Theme::Play,
+            | Puzzle::Rolling
+            | Puzzle::Sliding
+            | Puzzle::Kobon => Theme::Play,
             Puzzle::Queens => Theme::Studio,
             Puzzle::Tiling | Puzzle::Graceful => Theme::Expert,
         }
@@ -145,6 +159,8 @@ impl Puzzle {
             Puzzle::Packing => packing::LEVELS[i].name,
             Puzzle::Dice => dice::LEVELS[i].name,
             Puzzle::Coins => coins::LEVELS[i].name,
+            Puzzle::Sliding => sliding::LEVELS[i].name,
+            Puzzle::Kobon => kobon::LEVELS[i].name,
         }
     }
 
@@ -160,6 +176,8 @@ impl Puzzle {
             Puzzle::Packing => SKY,
             Puzzle::Dice => GRAPE,
             Puzzle::Coins => GOLD,
+            Puzzle::Sliding => CORAL,
+            Puzzle::Kobon => PINK,
         }
     }
 
@@ -176,6 +194,8 @@ impl Puzzle {
             Puzzle::Packing => packing::LEVELS[level].theme,
             Puzzle::Dice => dice::LEVELS[level].theme,
             Puzzle::Coins => coins::LEVELS[level].theme,
+            Puzzle::Sliding => sliding::LEVELS[level].theme,
+            Puzzle::Kobon => kobon::LEVELS[level].theme,
             _ => Theme::Play,
         }
     }
@@ -193,6 +213,8 @@ impl Puzzle {
             Puzzle::Packing => &source::PACKING,
             Puzzle::Dice => &source::DICE,
             Puzzle::Coins => &source::COINS,
+            Puzzle::Sliding => &source::SLIDING,
+            Puzzle::Kobon => &source::KOBON,
         }
     }
 
@@ -208,6 +230,8 @@ impl Puzzle {
             Puzzle::Packing => packing::describe(ctx, level),
             Puzzle::Dice => dice::describe(ctx, level),
             Puzzle::Coins => coins::describe(ctx, level),
+            Puzzle::Sliding => sliding::describe(ctx, level),
+            Puzzle::Kobon => kobon::describe(ctx, level),
         }
     }
 
@@ -223,11 +247,13 @@ impl Puzzle {
             Puzzle::Packing => packing::art(r, level),
             Puzzle::Dice => dice::art(r, level),
             Puzzle::Coins => coins::art(r, level),
+            Puzzle::Sliding => sliding::art(r, level),
+            Puzzle::Kobon => kobon::art(r, level),
         }
     }
 }
 
-pub const PUZZLES: [Puzzle; 10] = [
+pub const PUZZLES: [Puzzle; 12] = [
     Puzzle::Ruler,
     Puzzle::Poly,
     Puzzle::Magic,
@@ -238,6 +264,8 @@ pub const PUZZLES: [Puzzle; 10] = [
     Puzzle::Dice,
     Puzzle::Packing,
     Puzzle::Rolling,
+    Puzzle::Sliding,
+    Puzzle::Kobon,
 ];
 
 /// Puzzle cards the title shows at once; the rest slide in from the side.
@@ -265,6 +293,8 @@ pub enum Screen {
     Packing(packing::Scene),
     Dice(dice::Scene),
     Coins(coins::Scene),
+    Sliding(sliding::Scene),
+    Kobon(kobon::Scene),
 }
 
 pub enum Overlay {
@@ -380,6 +410,8 @@ impl App {
             Screen::Packing(_) => Some(Puzzle::Packing),
             Screen::Dice(_) => Some(Puzzle::Dice),
             Screen::Coins(_) => Some(Puzzle::Coins),
+            Screen::Sliding(_) => Some(Puzzle::Sliding),
+            Screen::Kobon(_) => Some(Puzzle::Kobon),
         }
     }
 
@@ -395,6 +427,8 @@ impl App {
             Screen::Packing(scene) => Some((Puzzle::Packing, scene.level)),
             Screen::Dice(scene) => Some((Puzzle::Dice, scene.level)),
             Screen::Coins(scene) => Some((Puzzle::Coins, scene.level)),
+            Screen::Sliding(scene) => Some((Puzzle::Sliding, scene.level)),
+            Screen::Kobon(scene) => Some((Puzzle::Kobon, scene.level)),
             _ => None,
         }
     }
@@ -418,6 +452,8 @@ impl App {
             Puzzle::Packing => Screen::Packing(packing::Scene::new(level)),
             Puzzle::Dice => Screen::Dice(dice::Scene::new(level)),
             Puzzle::Coins => Screen::Coins(coins::Scene::new(level)),
+            Puzzle::Sliding => Screen::Sliding(sliding::Scene::new(level)),
+            Puzzle::Kobon => Screen::Kobon(kobon::Scene::new(level)),
         };
         self.overlay = None;
         self.stop_voice();
@@ -482,6 +518,8 @@ impl App {
                         Screen::Graceful(scene) => scene.cancel(),
                         Screen::Packing(scene) => scene.cancel(),
                         Screen::Dice(scene) => scene.cancel(),
+                        Screen::Sliding(scene) => scene.cancel(),
+                        Screen::Kobon(scene) => scene.cancel(),
                         _ => false,
                     };
                     if cancelled {
@@ -543,6 +581,14 @@ impl App {
             Screen::Coins(scene) => {
                 scene.update(lang, input, dt, &mut events);
                 (Puzzle::Coins, scene.level)
+            }
+            Screen::Sliding(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Sliding, scene.level)
+            }
+            Screen::Kobon(scene) => {
+                scene.update(lang, input, dt, &mut events);
+                (Puzzle::Kobon, scene.level)
             }
             _ => return,
         };
@@ -704,6 +750,8 @@ impl App {
             Screen::Packing(scene) => scene.draw(&ctx),
             Screen::Dice(scene) => scene.draw(&ctx),
             Screen::Coins(scene) => scene.draw(&ctx),
+            Screen::Sliding(scene) => scene.draw(&ctx),
+            Screen::Kobon(scene) => scene.draw(&ctx),
         }
         let ctx = Ctx { show_hints: true, occluded: None, ..ctx };
         match &self.overlay {
@@ -780,6 +828,14 @@ impl App {
                     Puzzle::Graceful => {
                         rounded(art, 14.0, Theme::Expert.bg());
                         graceful::art(ctx, art, 5);
+                    }
+                    Puzzle::Sliding => {
+                        rounded(art, 14.0, mix(CORAL, PAPER, 0.82));
+                        sliding::art(art, 4);
+                    }
+                    Puzzle::Kobon => {
+                        rounded(art, 14.0, mix(PINK, PAPER, 0.82));
+                        kobon::art(art, 2);
                     }
                 }
             }

@@ -15,6 +15,8 @@ pub enum Guide {
     Dice,
     Packing,
     Rolling,
+    Sliding,
+    Kobon,
 }
 
 impl Guide {
@@ -44,6 +46,10 @@ impl Guide {
             (Self::Packing, Lang::En) => include_bytes!("../assets/voice/packing-en.mp3"),
             (Self::Rolling, Lang::Zh) => include_bytes!("../assets/voice/rolling-zh.mp3"),
             (Self::Rolling, Lang::En) => include_bytes!("../assets/voice/rolling-en.mp3"),
+            (Self::Sliding, Lang::Zh) => include_bytes!("../assets/voice/sliding-zh.mp3"),
+            (Self::Sliding, Lang::En) => include_bytes!("../assets/voice/sliding-en.mp3"),
+            (Self::Kobon, Lang::Zh) => include_bytes!("../assets/voice/kobon-zh.mp3"),
+            (Self::Kobon, Lang::En) => include_bytes!("../assets/voice/kobon-en.mp3"),
         }
     }
 }
@@ -52,12 +58,12 @@ impl Guide {
 pub struct Voice {
     playing: Option<ray::Music>,
     /// One bit per guide already heard this session.
-    heard: u16,
+    heard: u32,
 }
 
 impl Voice {
     pub fn play(&mut self, guide: Guide, lang: Lang, manual: bool) {
-        let bit = 1u16 << guide as u8;
+        let bit = 1u32 << guide as u8;
         if !manual && self.heard & bit != 0 {
             return;
         }
@@ -133,6 +139,8 @@ mod tests {
             Guide::Dice,
             Guide::Packing,
             Guide::Rolling,
+            Guide::Sliding,
+            Guide::Kobon,
         ] {
             for lang in [Lang::Zh, Lang::En] {
                 let audio = guide.audio(lang);
