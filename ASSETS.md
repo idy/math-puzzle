@@ -8,9 +8,9 @@ Store icon, cover and screenshots are rendered by the game itself
 | --- | --- | --- | --- |
 | Varela Round | [google/fonts `ofl/varelaround`](https://github.com/google/fonts/tree/main/ofl/varelaround) | SIL OFL 1.1 | `assets/fonts/VarelaRound-Regular.ttf`, `assets/fonts/VarelaRound-OFL.txt` |
 | ZCOOL KuaiLe | [google/fonts `ofl/zcoolkuaile`](https://github.com/google/fonts/tree/main/ofl/zcoolkuaile) | SIL OFL 1.1 | `assets/fonts/ZCOOLKuaiLe-Regular.ttf`, `assets/fonts/ZCOOLKuaiLe-OFL.txt` |
-| Shared UI text | [rayui v0.4.1](https://github.com/gizlet/rayui/tree/v0.4.1) | MIT | Cargo dependency, notice packaged in `licenses/rayui-MIT.txt` |
-| Bundled UI fonts: Inter, Space Grotesk, Droid Sans Fallback | [rayui fonts](https://github.com/gizlet/rayui/tree/v0.4.1/fonts) | SIL OFL 1.1 (Inter and Space Grotesk), Apache 2.0 (Droid) | Embedded by rayui, notices packaged in `licenses/` |
-| Controls and input mapping | [gizlet-device-input v1.4.2](https://github.com/gizlet/device-input/tree/v1.4.2) | MIT | Cargo dependency, notice packaged in `licenses/gizlet-device-input-MIT.txt` |
+| Shared UI text | [rayui v0.5.0](https://github.com/gizlet/rayui/tree/v0.5.0) | MIT | Cargo dependency, notice packaged in `licenses/rayui-MIT.txt` |
+| Bundled UI fonts: Inter, Space Grotesk, Droid Sans Fallback | [rayui fonts](https://github.com/gizlet/rayui/tree/v0.5.0/fonts) | SIL OFL 1.1 (Inter and Space Grotesk), Apache 2.0 (Droid) | Embedded by rayui, notices packaged in `licenses/` |
+| Controls and input mapping | [gizlet-device-input v2.0.0](https://github.com/gizlet/device-input/tree/v2.0.0) | MIT | Cargo dependency, notice packaged in `licenses/gizlet-device-input-MIT.txt` |
 | Input repeat and packaging code | [The Little Prince](https://github.com/li3g/little-prince) | MIT | `src/input.rs`, `scripts/`; notice in `third_party/little-prince-LICENSE.txt` |
 
 The MP3 voice guides in `assets/voice/` use original scripts. Forge generated

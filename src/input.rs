@@ -93,7 +93,7 @@ impl Controls {
     }
 
     pub fn poll(&mut self, dt: f32, time: f64) {
-        let frame = self.device.read(time, false);
+        let frame = self.device.read(time);
         self.apply(&frame, dt);
     }
 
