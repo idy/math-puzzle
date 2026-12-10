@@ -47,7 +47,7 @@ The game's levels, rules, text and art are original; see [ASSETS.md](ASSETS.md).
 | Select | O | Play or stop the current voice guide |
 | FN | | Back to the Gizlet Launcher |
 
-Controls are read through [gizlet-device-input v1.4.2](https://github.com/gizlet/device-input/releases/tag/v1.4.2):
+Controls are read through [gizlet-device-input v2.0.0](https://github.com/gizlet/device-input/releases/tag/v2.0.0):
 custom mappings come from `GIZLET_INPUT_CONFIG` (with reserved system keys such as
 Escape, Tab, F1–F12 and modifiers excluded), and without a mapping file, A and B
 on controllers follow the Launcher's swap setting (`GIZLET_SWAP_AB`). The game speaks
@@ -73,7 +73,7 @@ music off in the level menu (the choice is saved in `music.txt`) or with
 
 Gizlet OS handhelds (R36S, 640×480), Windows x64, and macOS on Apple silicon
 and Intel. The game draws a 640×480 canvas and scales it to any window.
-Puzzle text, hints, controls and numbers use [rayui v0.4.1](https://github.com/gizlet/rayui/releases/tag/v0.4.1)
+Puzzle text, hints, controls and numbers use [rayui v0.5.0](https://github.com/gizlet/rayui/releases/tag/v0.5.0)
 for measurement and drawing. Set `GIZLET_FONT_DIR` to a Runtime directory containing
 `GizletSans-Regular.ttf` and `GizletSans-Bold.ttf` to preview handheld typography on
 desktop. Older Runtimes and desktops without the font pair use rayui's bundled
